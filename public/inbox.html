@@ -1,0 +1,77 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Inbox · EcoWaste</title>
+  <link rel="stylesheet" href="/css/styles.css">
+</head>
+<body>
+  <header class="site-header" id="header"></header>
+
+  <main class="container section">
+    <h1 class="page-heading">Inbox</h1>
+    <div id="alert"></div>
+
+    <section class="section">
+      <h2 class="section-heading">Notifications <span id="unread" class="badge"></span></h2>
+      <p><button type="button" class="btn btn-secondary" id="read-all">Mark all as read</button></p>
+      <div id="notifications"></div>
+    </section>
+
+    <section class="section">
+      <h2 class="section-heading">Activity history</h2>
+      <div id="activity"></div>
+    </section>
+  </main>
+
+  <script src="/js/app.js"></script>
+  <script>
+    (async function () {
+      var EW = window.EcoWaste;
+      var user = await EW.requireUser();
+      EW.renderHeader(document.getElementById('header'), user);
+      var alertBox = document.getElementById('alert');
+
+      async function loadNotifications() {
+        var result = await EW.api('/inbox/notifications');
+        if (!result.ok) return EW.showAlert(alertBox, 'error', result.message);
+        var box = document.getElementById('notifications');
+        document.getElementById('unread').textContent = result.data.unread ? result.data.unread + ' new' : '';
+        if (result.data.data.length === 0) {
+          box.innerHTML = '<div class="empty"><p>No notifications yet.</p></div>';
+          return;
+        }
+        box.innerHTML = '<ul class="plain-list">' + result.data.data.map(function (n) {
+          var text = EW.escapeHtml(n.message);
+          var body = n.link ? '<a href="' + EW.escapeHtml(n.link) + '">' + text + '</a>' : text;
+          return '<li class="' + (n.read ? '' : 'unread') + '">' + body +
+            ' <span class="hint">' + EW.formatDateTime(n.created_at) + '</span></li>';
+        }).join('') + '</ul>';
+      }
+
+      async function loadActivity() {
+        var result = await EW.api('/inbox/activity');
+        var box = document.getElementById('activity');
+        if (!result.ok) return EW.showAlert(alertBox, 'error', result.message);
+        if (result.data.data.length === 0) {
+          box.innerHTML = '<div class="empty"><p>No activity yet.</p></div>';
+          return;
+        }
+        box.innerHTML = '<div class="table-wrap"><table><thead><tr><th>When</th><th>Action</th><th>Details</th><th>By</th></tr></thead><tbody>' +
+          result.data.data.map(function (a) {
+            return '<tr><td>' + EW.formatDateTime(a.created_at) + '</td><td>' + EW.escapeHtml(a.action.replace(/_/g, ' ')) +
+              '</td><td>' + EW.escapeHtml(a.detail) + '</td><td>' + EW.escapeHtml(a.actor || '—') + '</td></tr>';
+          }).join('') + '</tbody></table></div>';
+      }
+
+      document.getElementById('read-all').addEventListener('click', async function () {
+        await EW.api('/inbox/notifications/read-all', { method: 'POST' });
+        await loadNotifications();
+      });
+
+      await Promise.all([loadNotifications(), loadActivity()]);
+    })();
+  </script>
+</body>
+</html>

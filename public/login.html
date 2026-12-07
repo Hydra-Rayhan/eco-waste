@@ -1,0 +1,313 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Sign in · EcoWaste</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600&family=Outfit:wght@500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/css/styles.css">
+  <link rel="stylesheet" href="/css/login.css">
+  <script>
+    (function () {
+      var saved = null;
+      try { saved = localStorage.getItem('ew-theme'); } catch (e) {}
+      if (saved === 'dark' || (!saved && window.matchMedia('(prefers-color-scheme: dark)').matches)) {
+        document.documentElement.classList.add('dark');
+      }
+    })();
+  </script>
+</head>
+<body class="ew-auth-page">
+  <div class="ew-auth-split">
+
+    <!-- Mobile-only compact top bar -->
+    <header class="ew-auth-mobile-topbar">
+      <!-- Brand Logo Mark (swap the SVG below with an <img> tag when a custom logo asset is ready) -->
+      <a href="/" class="ew-auth-brand" style="color: var(--ew-auth-ink);" title="Back to EcoWaste home">
+        <span class="ew-auth-brand-mark" style="background: var(--ew-auth-accent-soft); border-color: var(--ew-auth-line); color: var(--ew-auth-brand);">
+          <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M11 20A7 7 0 0 1 9.8 6.1C15.5 5 17 4.48 19 2c1 2 2 4.18 2 8 0 5.5-4.78 10-10 10Z"/>
+            <path d="M2 21c0-3 1.85-5.36 5.08-6C9.5 14.52 12 13 13 12"/>
+          </svg>
+        </span>
+        <span>EcoWaste</span>
+      </a>
+      <div class="ew-auth-top-actions">
+        <button type="button" class="ew-auth-icon-btn js-theme-toggle" aria-label="Switch color theme">
+          <svg class="js-icon-moon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></svg>
+          <svg class="js-icon-sun is-hidden" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M4.93 4.93l1.41 1.41m11.32 11.32 1.41 1.41M2 12h2m16 0h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></svg>
+        </button>
+        <a href="/register.html" class="ew-auth-link-btn">Create account</a>
+      </div>
+    </header>
+
+    <!-- Desktop left architectural panel -->
+    <aside class="ew-auth-panel">
+      <div class="ew-auth-panel-head">
+        <!-- Brand Logo Mark (swap the SVG below with an <img> tag when a custom logo asset is ready) -->
+        <a href="/" class="ew-auth-brand" title="Back to EcoWaste home">
+          <span class="ew-auth-brand-mark" aria-hidden="true">
+            <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M11 20A7 7 0 0 1 9.8 6.1C15.5 5 17 4.48 19 2c1 2 2 4.18 2 8 0 5.5-4.78 10-10 10Z"/>
+              <path d="M2 21c0-3 1.85-5.36 5.08-6C9.5 14.52 12 13 13 12"/>
+            </svg>
+          </span>
+          <span>EcoWaste</span>
+        </a>
+        <span class="ew-auth-pill">Civic Network</span>
+      </div>
+
+      <div class="ew-auth-loop-wrap">
+        <div>
+          <h2 class="ew-auth-panel-title">Trace every pickup from doorstep to verified reuse.</h2>
+          <p class="ew-auth-panel-sub">Follow how households, collectors, municipal officers, and recyclers close the local loop.</p>
+        </div>
+
+        <div class="ew-auth-diagram-box">
+          <svg viewBox="0 0 360 220" role="img" aria-label="Circular waste recovery loop across Household, Collector, Municipal, and Recycler roles">
+            <circle class="ew-orbital-ring" cx="180" cy="110" r="19" fill="none" stroke="#244a38" stroke-width="1.2" stroke-dasharray="4 4" />
+            <circle cx="180" cy="110" r="13" fill="rgba(52, 211, 153, 0.08)" stroke="#1d3c2e" stroke-width="1" />
+            <!-- Center Brand Emblem (mirrors header logo; swap with <image> for custom logo) -->
+            <g transform="translate(172, 102) scale(0.6667)" fill="none" stroke="#34d399" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M11 20A7 7 0 0 1 9.8 6.1C15.5 5 17 4.48 19 2c1 2 2 4.18 2 8 0 5.5-4.78 10-10 10Z"/>
+              <path d="M2 21c0-3 1.85-5.36 5.08-6C9.5 14.52 12 13 13 12"/>
+            </g>
+
+            <path id="conn-hc" class="ew-flow-line" d="M138,32 Q180,8 221,32" fill="none" />
+            <path id="arrow-hc" class="ew-flow-arrow" d="M216 32 L222 33 L219 27" fill="none" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" />
+
+            <path id="conn-ch" class="ew-flow-line" d="M222,62 Q180,86 139,62" fill="none" />
+            <path id="arrow-ch" class="ew-flow-arrow" d="M144 62 L138 61 L141 67" fill="none" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" />
+
+            <path id="conn-cm" class="ew-flow-line" d="M300,82 Q318,110 300,138" fill="none" />
+            <path id="arrow-cm" class="ew-flow-arrow" d="M296.5 133.5 L300 139 L304.5 134" fill="none" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" />
+
+            <path id="conn-mc" class="ew-flow-line" d="M274,138 Q256,110 274,82" fill="none" />
+            <path id="arrow-mc" class="ew-flow-arrow" d="M270.5 86.5 L274 81 L278.5 86" fill="none" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" />
+
+            <path id="conn-rm" class="ew-flow-line" d="M138,158 Q180,136 221,158" fill="none" />
+            <path id="arrow-rm" class="ew-flow-arrow" d="M216 158 L222 159 L219 153" fill="none" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" />
+
+            <path id="conn-mr" class="ew-flow-line" d="M222,188 Q180,210 139,188" fill="none" />
+            <path id="arrow-mr" class="ew-flow-arrow" d="M144 188 L138 187 L141 193" fill="none" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" />
+
+            <path id="conn-rh" class="ew-flow-line" d="M60,138 Q42,110 60,82" fill="none" />
+            <path id="arrow-rh" class="ew-flow-arrow" d="M56.5 86.5 L60 81 L64.5 86" fill="none" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" />
+
+            <path id="conn-hr" class="ew-flow-line" d="M86,82 Q104,110 86,138" fill="none" />
+            <path id="arrow-hr" class="ew-flow-arrow" d="M82.5 133.5 L86 139 L90.5 134" fill="none" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" />
+
+            <rect id="ew-arrive-ring" x="10" y="14" width="126" height="66" rx="10" fill="none" stroke="#34d399" stroke-width="2.2" opacity="0" />
+
+            <g class="ew-svg-node" role="button" tabindex="0" aria-pressed="true" data-role-node="household">
+              <rect class="ew-node-rect" x="10" y="14" width="126" height="66" rx="10" />
+              <g class="ew-node-icon" transform="translate(20, 24)" color="#9eb7aa">
+                <path d="M2 8.5L9 3l7 5.5V16a1 1 0 0 1-1 1h-4v-5H7v5H3a1 1 0 0 1-1-1V8.5Z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" />
+              </g>
+              <text x="42" y="39" fill="#edf5f0" font-size="13.5" font-weight="600" font-family="Outfit, system-ui, sans-serif">Household</text>
+              <text class="ew-node-sub" x="20" y="65" fill="#9eb7aa" font-size="12" font-family="Plus Jakarta Sans, system-ui, sans-serif">Request &amp; reuse</text>
+            </g>
+
+            <g class="ew-svg-node" role="button" tabindex="0" aria-pressed="false" data-role-node="collector">
+              <rect class="ew-node-rect" x="224" y="14" width="126" height="66" rx="10" />
+              <g class="ew-node-icon" transform="translate(234, 24)" color="#9eb7aa">
+                <rect x="1" y="4" width="10" height="9" rx="1" fill="none" stroke="currentColor" stroke-width="1.6" />
+                <path d="M11 7h4l2 2.5V13h-6V7Z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" />
+                <circle cx="4.5" cy="14.5" r="1.5" fill="currentColor" />
+                <circle cx="14.5" cy="14.5" r="1.5" fill="currentColor" />
+              </g>
+              <text x="256" y="39" fill="#edf5f0" font-size="13.5" font-weight="600" font-family="Outfit, system-ui, sans-serif">Collector</text>
+              <text class="ew-node-sub" x="234" y="65" fill="#9eb7aa" font-size="12" font-family="Plus Jakarta Sans, system-ui, sans-serif">Collect &amp; weigh</text>
+            </g>
+
+            <g class="ew-svg-node" role="button" tabindex="0" aria-pressed="false" data-role-node="municipal">
+              <rect class="ew-node-rect" x="224" y="140" width="126" height="66" rx="10" />
+              <g class="ew-node-icon" transform="translate(234, 150)" color="#9eb7aa">
+                <path d="M2 16h14M4 16V8m4 8V8m4 8V8m4 8V8M2 8l7-5 7 5H2Z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" />
+              </g>
+              <text x="256" y="165" fill="#edf5f0" font-size="13.5" font-weight="600" font-family="Outfit, system-ui, sans-serif">Municipal</text>
+              <text class="ew-node-sub" x="234" y="191" fill="#9eb7aa" font-size="12" font-family="Plus Jakarta Sans, system-ui, sans-serif">Verify &amp; list</text>
+            </g>
+
+            <g class="ew-svg-node" role="button" tabindex="0" aria-pressed="false" data-role-node="recycler">
+              <rect class="ew-node-rect" x="10" y="140" width="126" height="66" rx="10" />
+              <g class="ew-node-icon" transform="translate(20, 150)" color="#9eb7aa">
+                <path d="M6 4h6l2 3.5M15 11l-3 5H6M3 12l3-5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" />
+              </g>
+              <text x="42" y="165" fill="#edf5f0" font-size="13.5" font-weight="600" font-family="Outfit, system-ui, sans-serif">Recycler</text>
+              <text class="ew-node-sub" x="20" y="191" fill="#9eb7aa" font-size="12" font-family="Plus Jakarta Sans, system-ui, sans-serif">Recycle &amp; sell</text>
+            </g>
+
+            <g id="ew-flow-packet" opacity="0" transform="translate(138, 32)">
+              <circle cx="0" cy="0" r="13" fill="#34d399" stroke="#08150f" stroke-width="2" />
+              <g id="ew-packet-icon" transform="translate(-6, -6)" color="#06130c"></g>
+            </g>
+          </svg>
+
+          <div class="ew-auth-steps" role="group" aria-label="Recovery steps">
+            <button type="button" data-step-btn="0" class="ew-step-pill is-active">1</button>
+            <button type="button" data-step-btn="1" class="ew-step-pill">2</button>
+            <button type="button" data-step-btn="2" class="ew-step-pill">3</button>
+            <button type="button" data-step-btn="3" class="ew-step-pill">4</button>
+            <button type="button" data-step-btn="4" class="ew-step-pill">5</button>
+            <button type="button" data-step-btn="5" class="ew-step-pill">6</button>
+            <button type="button" data-step-btn="6" class="ew-step-pill">7</button>
+            <button type="button" data-step-btn="7" class="ew-step-pill">8</button>
+            <button type="button" data-step-btn="8" class="ew-step-pill">9</button>
+          </div>
+
+          <div class="ew-auth-caption">
+            <div class="ew-auth-caption-top">
+              <span id="role-caption-title" class="ew-auth-caption-title">1/9 · Pickup requested</span>
+              <span id="role-caption-route" class="ew-auth-caption-route">Household → Collector</span>
+            </div>
+            <p id="role-caption-desc" class="ew-auth-caption-desc">Household submits a waste pickup request to district collectors.</p>
+          </div>
+        </div>
+      </div>
+
+      <div class="ew-auth-ledger">
+        <div>
+          <div class="ew-auth-ledger-val">64</div>
+          <div class="ew-auth-ledger-lbl">Districts</div>
+        </div>
+        <div>
+          <div class="ew-auth-ledger-val">8</div>
+          <div class="ew-auth-ledger-lbl">Divisions</div>
+        </div>
+        <div>
+          <div class="ew-auth-ledger-val">30 days</div>
+          <div class="ew-auth-ledger-lbl">Pickup window</div>
+        </div>
+      </div>
+    </aside>
+
+    <!-- Right sign-in workspace -->
+    <main class="ew-auth-workspace">
+      <div class="ew-auth-workspace-top">
+        <div class="ew-auth-top-actions">
+          <button type="button" class="ew-auth-icon-btn js-theme-toggle" aria-label="Switch color theme">
+            <svg class="js-icon-moon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></svg>
+            <svg class="js-icon-sun is-hidden" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M4.93 4.93l1.41 1.41m11.32 11.32 1.41 1.41M2 12h2m16 0h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></svg>
+            <span class="js-theme-label">Dark</span>
+          </button>
+          <a href="/register.html" class="ew-auth-link-btn">Create account</a>
+        </div>
+      </div>
+
+      <div class="ew-auth-card">
+        <h1 class="ew-auth-heading">Sign in</h1>
+        <p class="ew-auth-lead">Enter your email address or mobile number to open your workspace.</p>
+
+        <div id="alert"></div>
+
+        <form id="login-form" novalidate>
+          <div class="ew-auth-field">
+            <label for="login">Email or mobile number</label>
+            <span id="login-hint" class="ew-auth-hint">Registered email or 11-digit mobile number (e.g. 01712345678).</span>
+            <div class="ew-auth-input-wrap">
+              <span class="ew-auth-input-icon" aria-hidden="true">
+                <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2"/>
+                  <circle cx="12" cy="7" r="4"/>
+                </svg>
+              </span>
+              <input
+                id="login"
+                name="login"
+                type="text"
+                autocomplete="username"
+                spellcheck="false"
+                autocapitalize="none"
+                autocorrect="off"
+                enterkeyhint="next"
+                required
+                placeholder="you@example.com or 01712345678"
+                aria-describedby="login-hint"
+                data-error="login-error"
+                class="ew-auth-input"
+              >
+            </div>
+            <div id="login-error" class="ew-auth-field-error">
+              <svg role="img" aria-label="Error" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="flex-shrink:0;margin-top:2px;">
+                <circle cx="12" cy="12" r="10"/>
+                <line x1="12" y1="8" x2="12" y2="12"/>
+                <line x1="12" y1="16" x2="12.01" y2="16"/>
+              </svg>
+              <span>Enter your email address or mobile number.</span>
+            </div>
+          </div>
+
+          <div class="ew-auth-field">
+            <label for="password">Password</label>
+            <div class="ew-auth-input-wrap">
+              <span class="ew-auth-input-icon" aria-hidden="true">
+                <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+                  <rect x="3" y="11" width="18" height="11" rx="2" ry="2"/>
+                  <path d="M7 11V7a5 5 0 0 1 10 0v4"/>
+                </svg>
+              </span>
+              <input
+                id="password"
+                name="password"
+                type="password"
+                autocomplete="current-password"
+                enterkeyhint="done"
+                required
+                data-error="password-error"
+                class="ew-auth-input has-trailing"
+              >
+              <button type="button" id="pw-toggle" class="ew-auth-pw-toggle" aria-pressed="false" aria-label="Show password">
+                <svg id="pw-icon-show" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z"/>
+                  <circle cx="12" cy="12" r="3"/>
+                </svg>
+                <svg id="pw-icon-hide" class="is-hidden" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M9.88 9.88a3 3 0 1 0 4.24 4.24"/>
+                  <path d="M10.73 5.08A10.43 10.43 0 0 1 12 5c7 0 10 7 10 7a13.16 13.16 0 0 1-1.67 2.68"/>
+                  <path d="M6.61 6.61A13.526 13.526 0 0 0 2 12s3 7 10 7a9.74 9.74 0 0 0 5.39-1.61"/>
+                  <line x1="2" y1="2" x2="22" y2="22"/>
+                </svg>
+              </button>
+            </div>
+            <div id="password-error" class="ew-auth-field-error">
+              <svg role="img" aria-label="Error" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="flex-shrink:0;margin-top:2px;">
+                <circle cx="12" cy="12" r="10"/>
+                <line x1="12" y1="8" x2="12" y2="12"/>
+                <line x1="12" y1="16" x2="12.01" y2="16"/>
+              </svg>
+              <span>Enter your password.</span>
+            </div>
+          </div>
+
+          <button type="submit" class="ew-auth-submit">
+            <svg class="ew-arrow" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M5 12h14"/>
+              <path d="m12 5 7 7-7 7"/>
+            </svg>
+            <span>Sign in</span>
+          </button>
+        </form>
+
+        <div class="ew-auth-card-foot">
+          <p>New to EcoWaste? <a href="/register.html">Create an account</a></p>
+          <p class="ew-auth-roles-note">One sign-in routes households, collectors, municipal officers, recyclers, and admins directly to their workspace.</p>
+        </div>
+      </div>
+
+      <div class="ew-auth-workspace-foot">
+        <span>Waste less · Live greener</span>
+        <span>EcoWaste · Circular Recovery</span>
+      </div>
+    </main>
+
+  </div>
+
+  <div class="ew-visually-hidden" id="aria-announcer" aria-live="polite"></div>
+
+  <script src="/js/app.js"></script>
+  <script src="/js/login.js"></script>
+</body>
+</html>

@@ -1,0 +1,154 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Users · EcoWaste</title>
+  <link rel="stylesheet" href="/css/styles.css">
+</head>
+<body>
+  <header class="site-header" id="header"></header>
+
+  <main class="container section">
+    <h1 class="page-heading">Users</h1>
+    <div id="alert"></div>
+
+    <form id="filter-form" class="filter-bar">
+      <input type="search" id="user-search" placeholder="Search by name, email, or phone..." style="flex:1 1 220px;" aria-label="Search users">
+      <select name="role" aria-label="Filter by role" style="width:auto; min-width:150px;">
+        <option value="">All roles</option>
+        <option value="household">Household</option>
+        <option value="collector">Collector</option>
+        <option value="municipal_officer">Municipal officer</option>
+        <option value="recycler">Recycler</option>
+        <option value="admin">Administrator</option>
+      </select>
+      <select name="district_id" id="district-filter" aria-label="Filter by district" style="width:auto; min-width:150px;">
+        <option value="">All districts</option>
+      </select>
+      <button type="submit" class="btn btn-secondary">Filter</button>
+    </form>
+
+    <div id="list" class="grid-2"></div>
+  </main>
+
+  <script src="/js/app.js"></script>
+  <script src="/js/fluid-pagination.js"></script>
+  <script>
+    (async function () {
+      var EW = window.EcoWaste;
+      var user = await EW.requireUser(['admin']);
+      EW.renderHeader(document.getElementById('header'), user);
+
+      var alertBox = document.getElementById('alert');
+      var list = document.getElementById('list');
+      var filterForm = document.getElementById('filter-form');
+      var districtFilter = document.getElementById('district-filter');
+
+      var locations = await EW.api('/locations');
+      if (locations.ok) {
+        locations.data.data.forEach(function (division) {
+          var group = document.createElement('optgroup');
+          group.label = division.name + ' Division';
+          division.districts.forEach(function (district) {
+            var option = document.createElement('option');
+            option.value = district.id;
+            option.textContent = district.name;
+            group.appendChild(option);
+          });
+          districtFilter.appendChild(group);
+        });
+      }
+
+      async function load() {
+        var params = new URLSearchParams(new FormData(filterForm));
+        var result = await EW.api('/admin/users?' + params.toString());
+        if (!result.ok) {
+          EW.showAlert(alertBox, 'error', result.message || 'Could not load users.');
+          return;
+        }
+        var allUsers = result.data;
+        var pager = document.getElementById('list-pagination');
+        if (!pager) {
+          pager = document.createElement('div');
+          pager.id = 'list-pagination';
+          list.parentNode.insertBefore(pager, list.nextSibling);
+        }
+        function renderPage(page) {
+          var pageSize = 6;
+          var totalPages = Math.max(1, Math.ceil(allUsers.length / pageSize));
+          var slice = allUsers.slice((page - 1) * pageSize, page * pageSize);
+          list.innerHTML = '<div class="item-card-grid">' + slice.map(renderUser).join('') + '</div>';
+          bindForms();
+          if (window.EcoWasteFluidPagination) {
+            window.EcoWasteFluidPagination.mount(pager, {
+              currentPage: page,
+              totalPages: totalPages,
+              totalItems: allUsers.length,
+              pageSize: pageSize,
+              onPageChange: renderPage,
+              scrollTarget: list
+            });
+          }
+        }
+        renderPage(1);
+      }
+
+      function renderUser(item) {
+        var districtOptions = '<option value="">No district (admin)</option>' +
+          (locations.ok ? locations.data.data.map(function (division) {
+            return division.districts.map(function (district) {
+              var selected = item.district && item.district.id === district.id ? ' selected' : '';
+              return '<option value="' + district.id + '"' + selected + '>' + EW.escapeHtml(district.name) + '</option>';
+            }).join('');
+          }).join('') : '');
+
+        var roleOptions = Object.keys(EW.roleLabels).map(function (role) {
+          var selected = item.role === role ? ' selected' : '';
+          return '<option value="' + role + '"' + selected + '>' + EW.roleLabels[role] + '</option>';
+        }).join('');
+
+        return '<div class="card">' +
+          '<form class="stack" data-user-id="' + item.id + '">' +
+            '<p><strong>' + EW.escapeHtml(item.name) + '</strong> · ' + EW.escapeHtml(item.email) + ' · ' + EW.escapeHtml(item.phone) + '</p>' +
+            '<div class="form-row">' +
+              '<div class="field"><label>Role</label><select name="role">' + roleOptions + '</select></div>' +
+              '<div class="field"><label>District</label><select name="district_id">' + districtOptions + '</select></div>' +
+              '<div class="field"><label><input type="checkbox" name="is_active" class="check"' + (item.is_active ? ' checked' : '') + '> Active</label></div>' +
+            '</div>' +
+            '<div><button type="submit" class="btn btn-primary">Save</button></div>' +
+          '</form>' +
+        '</div>';
+      }
+
+      function bindForms() {
+        list.querySelectorAll('form[data-user-id]').forEach(function (form) {
+          form.addEventListener('submit', async function (event) {
+            event.preventDefault();
+            var result = await EW.api('/admin/users/' + form.dataset.userId, {
+              method: 'PATCH',
+              body: {
+                role: form.role.value,
+                district_id: form.district_id.value ? Number(form.district_id.value) : null,
+                is_active: form.is_active.checked
+              }
+            });
+            if (result.ok) {
+              EW.showAlert(alertBox, 'success', 'User updated.');
+            } else {
+              EW.showAlert(alertBox, 'error', result.message || 'Could not update this user.');
+            }
+          });
+        });
+      }
+
+      filterForm.addEventListener('submit', function (event) {
+        event.preventDefault();
+        load();
+      });
+
+      await load();
+    })();
+  </script>
+</body>
+</html>

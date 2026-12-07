@@ -1,0 +1,113 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Waste categories · EcoWaste</title>
+  <link rel="stylesheet" href="/css/styles.css">
+</head>
+<body>
+  <header class="site-header" id="header"></header>
+
+  <main class="container section">
+    <h1 class="page-heading">Waste categories</h1>
+    <div id="alert"></div>
+
+    <div class="card">
+      <h2>Add a category</h2>
+      <form id="create-form" class="stack" novalidate>
+        <div class="form-row">
+          <div class="field">
+            <label for="name">Name</label>
+            <input id="name" name="name" maxlength="80" required>
+          </div>
+          <div class="field">
+            <label for="description">Description</label>
+            <input id="description" name="description" maxlength="255">
+          </div>
+        </div>
+        <div><button type="submit" class="btn btn-primary">Add category</button></div>
+      </form>
+    </div>
+
+    <div id="list"></div>
+  </main>
+
+  <script src="/js/app.js"></script>
+  <script>
+    (async function () {
+      // Block the browser's native form submit if the button is clicked before this script finishes loading.
+      document.getElementById('create-form').addEventListener('submit', function (event) {
+        event.preventDefault();
+      });
+
+      var EW = window.EcoWaste;
+      var user = await EW.requireUser(['admin']);
+      EW.renderHeader(document.getElementById('header'), user);
+
+      var alertBox = document.getElementById('alert');
+      var list = document.getElementById('list');
+      var createForm = document.getElementById('create-form');
+
+      async function load() {
+        var result = await EW.api('/admin/waste-categories');
+        if (!result.ok) {
+          EW.showAlert(alertBox, 'error', result.message || 'Could not load categories.');
+          return;
+        }
+        list.innerHTML = '<div class="table-wrap"><table><thead><tr>' +
+          '<th>Name</th><th>Description</th><th>Status</th><th></th>' +
+          '</tr></thead><tbody>' +
+          result.data.map(function (category) {
+            var toggle = category.is_active ? 'Hide' : 'Activate';
+            return '<tr>' +
+              '<td>' + EW.escapeHtml(category.name) + '</td>' +
+              '<td>' + EW.escapeHtml(category.description || '') + '</td>' +
+              '<td><span class="badge badge-' + (category.is_active ? 'active' : 'inactive') + '">' +
+                (category.is_active ? 'Active' : 'Hidden') + '</span></td>' +
+              '<td><button type="button" class="btn btn-secondary" data-toggle="' + category.id + '" data-active="' + category.is_active + '">' + toggle + '</button></td>' +
+              '</tr>';
+          }).join('') +
+          '</tbody></table></div>';
+
+        list.querySelectorAll('[data-toggle]').forEach(function (button) {
+          button.addEventListener('click', async function () {
+            var nextActive = button.dataset.active !== 'true';
+            var updated = await EW.api('/admin/waste-categories/' + button.dataset.toggle, {
+              method: 'PATCH',
+              body: { is_active: nextActive }
+            });
+            if (updated.ok) {
+              await load();
+            } else {
+              EW.showAlert(alertBox, 'error', updated.message || 'Could not change this category.');
+            }
+          });
+        });
+      }
+
+      createForm.addEventListener('submit', async function (event) {
+        event.preventDefault();
+        EW.showAlert(alertBox, 'error', '');
+        EW.showFieldErrors(createForm, {});
+        var result = await EW.api('/admin/waste-categories', {
+          method: 'POST',
+          body: {
+            name: createForm.name.value.trim(),
+            description: createForm.description.value.trim() || null
+          }
+        });
+        if (!result.ok) {
+          EW.showFieldErrors(createForm, result.errors);
+          EW.showAlert(alertBox, 'error', result.message || 'Could not add this category.');
+          return;
+        }
+        createForm.reset();
+        await load();
+      });
+
+      await load();
+    })();
+  </script>
+</body>
+</html>

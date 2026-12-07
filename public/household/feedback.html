@@ -1,0 +1,142 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Give feedback · EcoWaste</title>
+  <link rel="stylesheet" href="/css/styles.css">
+</head>
+<body>
+  <header class="site-header" id="header"></header>
+
+  <main class="container-narrow section">
+    <h1 class="page-heading">Give feedback</h1>
+    <div id="alert"></div>
+
+    <div class="card">
+      <p id="empty-note" hidden>No completed pickups to rate yet.</p>
+      <form id="feedback-form" class="stack" novalidate hidden>
+        <div class="field">
+          <label for="pickup_request_id">Pickup</label>
+          <select id="pickup_request_id" name="pickup_request_id" required></select>
+        </div>
+
+        <fieldset class="field" id="rating-group">
+          <legend>Rating</legend>
+          <div id="rating-options"></div>
+        </fieldset>
+
+        <div class="field">
+          <label for="comment">Your feedback</label>
+          <textarea id="comment" name="comment" rows="4" maxlength="1000" required></textarea>
+          <span class="hint" id="comment-count">0 / 1000</span>
+        </div>
+
+        <button type="submit" class="btn btn-primary btn-block">Send feedback</button>
+      </form>
+    </div>
+
+    <h2 class="page-heading">Your past feedback</h2>
+    <div id="past" class="stack"></div>
+  </main>
+
+  <script src="/js/app.js"></script>
+  <script>
+    (async function () {
+      var EW = window.EcoWaste;
+      var form = document.getElementById('feedback-form');
+      var alertBox = document.getElementById('alert');
+      var emptyNote = document.getElementById('empty-note');
+      var select = form.pickup_request_id;
+      var comment = form.comment;
+      var counter = document.getElementById('comment-count');
+      var pastBox = document.getElementById('past');
+
+      var ratingHtml = '';
+      for (var n = 1; n <= 5; n++) {
+        var text = n + (n === 1 ? ' star' : ' stars');
+        ratingHtml += '<label class="rating-option"><input type="radio" name="rating" value="' + n + '"> ' + text + '</label> ';
+      }
+      document.getElementById('rating-options').innerHTML = ratingHtml;
+
+      function stars(rating) {
+        return '★'.repeat(rating) + '☆'.repeat(5 - rating);
+      }
+
+      comment.addEventListener('input', function () {
+        counter.textContent = comment.value.length + ' / 1000';
+      });
+
+      async function loadEligible() {
+        var res = await EW.api('/feedback/eligible');
+        var rows = res.ok ? res.data.data : [];
+        if (!res.ok) EW.showAlert(alertBox, 'error', res.message);
+        form.hidden = rows.length === 0;
+        emptyNote.hidden = rows.length !== 0;
+        select.innerHTML = '<option value="">Select a completed pickup</option>' + rows.map(function (row) {
+          return '<option value="' + row.pickup_request_id + '">' +
+            EW.escapeHtml(row.waste_category_name + ' · ' + row.collector_name + ' · ' + EW.formatDateTime(row.completed_at)) +
+            '</option>';
+        }).join('');
+      }
+
+      async function loadPast() {
+        var res = await EW.api('/feedback/mine');
+        var rows = res.ok ? res.data.data : [];
+        if (!rows.length) {
+          pastBox.innerHTML = '<p class="hint">You have not sent any feedback yet.</p>';
+          return;
+        }
+        pastBox.innerHTML = rows.map(function (row) {
+          return '<div class="card">' +
+            '<div><strong>' + EW.escapeHtml(row.collector_name) + '</strong> ' +
+            '<span aria-label="' + row.rating + ' out of 5">' + stars(row.rating) + '</span></div>' +
+            '<p>' + EW.escapeHtml(row.comment) + '</p>' +
+            '<span class="hint">' + EW.formatDateTime(row.created_at) + '</span>' +
+          '</div>';
+        }).join('');
+      }
+
+      form.addEventListener('submit', async function (event) {
+        event.preventDefault();
+        var button = form.querySelector('button[type="submit"]');
+        var checked = form.querySelector('input[name="rating"]:checked');
+        EW.showAlert(alertBox, 'error', '');
+        EW.showFieldErrors(form, {});
+        if (!select.value) { EW.showAlert(alertBox, 'error', 'Choose a pickup to rate.'); return; }
+        if (!checked) { EW.showAlert(alertBox, 'error', 'Choose a rating from 1 to 5 stars.'); return; }
+
+        button.disabled = true;
+        var result = await EW.api('/feedback', {
+          method: 'POST',
+          body: {
+            pickup_request_id: Number(select.value),
+            rating: Number(checked.value),
+            comment: comment.value.trim()
+          }
+        });
+        button.disabled = false;
+
+        if (!result.ok) {
+          EW.showFieldErrors(form, result.errors);
+          var detail = result.errors && result.errors.pickup_request_id;
+          var message = result.status === 409
+            ? 'You have already sent feedback for this pickup.'
+            : (detail && detail[0]) || result.message || 'Could not send your feedback.';
+          EW.showAlert(alertBox, 'error', message);
+          return;
+        }
+
+        form.reset();
+        counter.textContent = '0 / 1000';
+        EW.showAlert(alertBox, 'success', 'Thank you for your feedback.');
+        await Promise.all([loadEligible(), loadPast()]);
+      });
+
+      var user = await EW.requireUser(['household']);
+      EW.renderHeader(document.getElementById('header'), user);
+      await Promise.all([loadEligible(), loadPast()]);
+    })();
+  </script>
+</body>
+</html>

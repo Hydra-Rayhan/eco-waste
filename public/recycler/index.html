@@ -1,0 +1,414 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Marketplace · EcoWaste</title>
+  <link rel="stylesheet" href="/css/styles.css">
+</head>
+<body>
+  <header class="site-header" id="header"></header>
+
+  <main class="container section">
+    <h1 class="page-heading">Marketplace</h1>
+    <p class="hint">Collected waste offered by municipal officers. Buy the weight you need.</p>
+
+    <form id="filter-form" class="filters">
+      <div class="field">
+        <label for="category">Waste type</label>
+        <select id="category" name="category_id"><option value="">All types</option></select>
+      </div>
+      <div class="field">
+        <label for="sort-mode">Sort</label>
+        <select id="sort-mode" name="sort">
+          <option value="nearest">Nearest first</option>
+          <option value="recent">Newest first</option>
+        </select>
+      </div>
+      <button type="submit" class="btn btn-secondary">Filter</button>
+      <button type="button" class="btn btn-secondary" id="recycler-use-gps">Use my GPS</button>
+    </form>
+
+    <div id="kpis" class="kpi-grid"></div>
+    <div id="alert"></div>
+    <div id="ai-recs" class="card" style="margin-bottom:1.25rem;">
+      <div class="ai-card-header" style="margin-bottom:0.5rem;">
+        <h3>AI Recommended Materials</h3>
+        <button type="button" class="btn btn-secondary" id="ai-recs-btn">
+          <progress class="ai-spinner ai-spinner--sm" id="ai-recs-spinner" aria-hidden="true" hidden></progress>
+          <span id="ai-recs-btn-label">Get AI Recommendations</span>
+        </button>
+      </div>
+      <div id="ai-recs-out" role="status" aria-live="polite">
+        <p class="hint">Click "Get AI Recommendations" to rank the best matching listings for your area.</p>
+      </div>
+    </div>
+    <div id="list"><div class="card eco-shimmer" style="height:120px;"></div></div>
+  </main>
+
+  <script src="/js/app.js"></script>
+  <script src="/js/fluid-pagination.js"></script>
+  <script src="/js/location-picker.js"></script>
+  <script>
+    (async function () {
+      var EW = window.EcoWaste;
+      var EWL = window.EcoWasteLocation;
+      var headerEl = document.getElementById('header');
+      var user = await EW.requireUser(['recycler']);
+      EW.renderHeader(headerEl, user);
+
+      var alertBox = document.getElementById('alert');
+      var list = document.getElementById('list');
+      var filterForm = document.getElementById('filter-form');
+      var gpsBtn = document.getElementById('recycler-use-gps');
+
+      var categories = await EW.api('/waste-categories');
+      if (categories.ok) {
+        filterForm.category_id.insertAdjacentHTML('beforeend', categories.data.data.map(function (c) {
+          return '<option value="' + c.id + '">' + EW.escapeHtml(c.name) + '</option>';
+        }).join(''));
+      }
+
+      function money(value) {
+        return 'BDT ' + Number(value).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+      }
+
+      async function loadListings() {
+        var params = new URLSearchParams();
+        if (filterForm.category_id.value) params.set('category_id', filterForm.category_id.value);
+        if (filterForm.sort.value) params.set('sort', filterForm.sort.value);
+        if (user.latitude != null && user.longitude != null) {
+          params.set('lat', String(user.latitude));
+          params.set('lng', String(user.longitude));
+        }
+        var query = params.toString() ? '?' + params.toString() : '';
+        var result = await EW.api('/recycler/listings' + query);
+        if (!result.ok) return EW.showAlert(alertBox, 'error', result.message);
+        var rows = result.data.data;
+        currentListings = rows;
+        var totalStock = rows.reduce(function (sum, r) { return sum + Number(r.remaining_kg || 0); }, 0);
+        var locationLabel = user.location_address || (user.district && user.district.name) || 'All';
+        document.getElementById('kpis').innerHTML =
+          '<div class="kpi-card"><div class="kpi-label">Active Listings</div><div class="kpi-value">' + rows.length + '</div></div>' +
+          '<div class="kpi-card"><div class="kpi-label">Available Stock</div><div class="kpi-value">' + totalStock.toFixed(1) + ' kg</div></div>' +
+          '<div class="kpi-card"><div class="kpi-label">Your Location</div><div class="kpi-value" style="font-size:1.05rem;">' + EW.escapeHtml(locationLabel) + '</div></div>';
+
+        if (rows.length === 0) {
+          list.innerHTML = '<div class="empty"><p>No waste is listed for sale right now.</p></div>';
+          return;
+        }
+        var pager = document.getElementById('list-pagination');
+        if (!pager) {
+          pager = document.createElement('div');
+          pager.id = 'list-pagination';
+          list.parentNode.insertBefore(pager, list.nextSibling);
+        }
+        function renderPage(page) {
+          var pageSize = 6;
+          var totalPages = Math.max(1, Math.ceil(rows.length / pageSize));
+          var slice = rows.slice((page - 1) * pageSize, page * pageSize);
+          list.innerHTML = '<div class="item-card-grid">' + slice.map(function (l) {
+            var dist = EWL.formatDistance(l.distance_km);
+            var areaText = (l.seller && l.seller.location_address) ? l.seller.location_address : l.district.name;
+            var bgUrl = l.image_url || '/images/seed/plastic-waste.jpg';
+            return '<article class="item-card item-card--has-bg" style="background-image:url(\'' + EW.escapeHtml(bgUrl) + '\')">' +
+              '<div class="item-card-head">' +
+                '<h3 class="item-card-title">' + EW.escapeHtml(l.title) + '</h3>' +
+                (l.image_url ? '<a class="btn btn-outline btn-sm" href="' + EW.escapeHtml(l.image_url) + '" target="_blank" rel="noopener">Photo</a>' : '') +
+              '</div>' +
+              '<div class="item-card-meta">' +
+                '<div class="item-card-field"><span class="item-card-label">Waste</span><span>' + EW.escapeHtml(l.waste_category.name) + '</span></div>' +
+                '<div class="item-card-field"><span class="item-card-label">Location</span><span>' + EW.escapeHtml(areaText) +
+                  (dist ? ' <span class="distance-badge">' + EW.escapeHtml(dist) + '</span>' : ' (' + EW.escapeHtml(l.district.name) + ')') +
+                '</span></div>' +
+                '<div class="item-card-field"><span class="item-card-label">Seller</span><span>' + EW.escapeHtml(l.seller.name) + '</span></div>' +
+                '<div class="item-card-field"><span class="item-card-label">Price/kg</span><span>' + money(l.price_per_kg) + '</span></div>' +
+                '<div class="item-card-field"><span class="item-card-label">Left (kg)</span><span>' + l.remaining_kg.toFixed(2) + '</span></div>' +
+              '</div>' +
+              '<div class="item-card-actions"><button type="button" class="btn btn-primary" data-buy-open="' + l.id + '">Buy</button></div>' +
+            '</article>';
+          }).join('') + '</div>';
+          if (window.EcoWasteFluidPagination) {
+            window.EcoWasteFluidPagination.mount(pager, {
+              currentPage: page,
+              totalPages: totalPages,
+              totalItems: rows.length,
+              pageSize: pageSize,
+              onPageChange: renderPage,
+              scrollTarget: list
+            });
+          }
+        }
+        renderPage(1);
+      }
+
+      filterForm.addEventListener('submit', function (event) {
+        event.preventDefault();
+        loadListings();
+      });
+      filterForm.sort.addEventListener('change', loadListings);
+      gpsBtn.addEventListener('click', function () {
+        if (!navigator.geolocation) {
+          if (EW.showToast) EW.showToast('error', 'Location services are not supported in this browser.');
+          return;
+        }
+        gpsBtn.disabled = true;
+        navigator.geolocation.getCurrentPosition(
+          async function (pos) {
+            gpsBtn.disabled = false;
+            var place = await EWL.reverseGeocode(pos.coords.latitude, pos.coords.longitude);
+            var label = (place && (place.shortName || place.displayName)) || '';
+            var saved = await EW.api('/auth/location', {
+              method: 'PATCH',
+              body: { location_address: label || null, latitude: pos.coords.latitude, longitude: pos.coords.longitude }
+            });
+            if (saved.ok) {
+              user = saved.data;
+              EW.renderHeader(headerEl, user);
+              if (EW.showToast) EW.showToast('success', 'Location updated. Showing nearest listings first.');
+              loadListings();
+            }
+          },
+          function () {
+            gpsBtn.disabled = false;
+            if (EW.showToast) EW.showToast('warn', 'Could not access your GPS location.');
+          },
+          { enableHighAccuracy: true, timeout: 10000, maximumAge: 60000 }
+        );
+      });
+
+      var recsBtn = document.getElementById('ai-recs-btn');
+      var recsSpinner = document.getElementById('ai-recs-spinner');
+      var recsBtnLabel = document.getElementById('ai-recs-btn-label');
+      var recsOut = document.getElementById('ai-recs-out');
+      var recsLoading = false;
+      var hasLoadedRecs = false;
+
+      async function loadAiRecs() {
+        if (recsLoading) return;
+        recsLoading = true;
+        recsBtn.disabled = true;
+        recsBtn.setAttribute('aria-busy', 'true');
+        recsSpinner.hidden = false;
+        recsBtnLabel.textContent = 'Finding…';
+        recsOut.setAttribute('aria-live', 'off');
+        recsOut.innerHTML =
+          '<div class="ai-status-row is-loading">' +
+            '<progress class="ai-spinner ai-spinner--sm" aria-label="Loading AI recommendations"></progress>' +
+            '<span class="hint">Finding best-fit listings with Gemini AI…</span>' +
+          '</div>';
+        try {
+          var res = await EW.api('/ai/recommendations');
+          recsOut.setAttribute('aria-live', 'polite');
+          if (!res.ok || !res.data || !res.data.data) {
+            recsOut.innerHTML =
+              '<div class="ai-status-row is-error"><span class="hint">' +
+                EW.escapeHtml(res.message || 'Recommendations could not be loaded right now.') +
+              '</span></div>';
+            return;
+          }
+          var d = res.data.data;
+          var recs = d.recommendations || [];
+          if (recs.length === 0) {
+            recsOut.innerHTML =
+              '<div class="ai-status-row"><span class="hint">' +
+                EW.escapeHtml(d.note || 'No matching recommendations right now.') +
+              '</span></div>';
+            return;
+          }
+          hasLoadedRecs = true;
+          recsOut.innerHTML = recs.map(function (r) {
+            return '<p class="hint" style="margin-bottom:0.35rem;"><strong>' +
+              EW.escapeHtml(r.title || ('Listing #' + r.listing_id)) + '</strong>: ' +
+              EW.escapeHtml(r.reason || '') + '</p>';
+          }).join('') + (d.cached ? '<p class="hint small">Showing cached recommendations.</p>' : '');
+        } finally {
+          recsLoading = false;
+          recsBtn.disabled = false;
+          recsBtn.setAttribute('aria-busy', 'false');
+          recsSpinner.hidden = true;
+          recsBtnLabel.textContent = hasLoadedRecs ? 'Refresh Recommendations' : 'Get AI Recommendations';
+        }
+      }
+
+      recsBtn.addEventListener('click', loadAiRecs);
+
+      var currentListings = [];
+      var activeListing = null;
+
+      // 2-step Buy Modal elements
+      var modal = document.createElement('div');
+      modal.id = 'buy-modal';
+      modal.className = 'modal-backdrop';
+      modal.hidden = true;
+      modal.innerHTML =
+        '<div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="buy-modal-title">' +
+          '<div class="modal-header">' +
+            '<h2 id="buy-modal-title">Purchase Listing</h2>' +
+            '<button type="button" class="modal-close" id="buy-modal-close" aria-label="Close">&times;</button>' +
+          '</div>' +
+          '<div id="buy-modal-alert"></div>' +
+          '<div id="buy-step-1">' +
+            '<div class="modal-details" id="buy-product-details"></div>' +
+            '<div class="field">' +
+              '<label for="buy-qty">Quantity (kg)</label>' +
+              '<input id="buy-qty" name="quantity_kg" type="number" step="0.1" min="0.1" required>' +
+            '</div>' +
+            '<p class="modal-total">Total: <strong id="buy-total">BDT 0.00</strong></p>' +
+            '<div class="modal-actions">' +
+              '<button type="button" class="btn" id="buy-cancel-1">Cancel</button>' +
+              '<button type="button" class="btn btn-primary" id="buy-next">Next</button>' +
+            '</div>' +
+          '</div>' +
+          '<div id="buy-step-2" hidden>' +
+            '<div class="field">' +
+              '<label>Payment Method</label>' +
+              '<div class="payment-methods">' +
+                '<label class="payment-option"><input type="radio" name="payment_method" value="bkash" checked> <span>bKash</span></label>' +
+                '<label class="payment-option"><input type="radio" name="payment_method" value="nagad"> <span>Nagad</span></label>' +
+              '</div>' +
+            '</div>' +
+            '<div class="payment-instructions" id="payment-instructions">' +
+              'Send <strong id="buy-pay-amount">BDT 0.00</strong> via <strong id="buy-pay-method-name">bKash</strong> to <code>01700-000000</code> (Merchant/Personal) and enter your Transaction ID below.' +
+            '</div>' +
+            '<div class="field">' +
+              '<label for="buy-tx-id">Transaction ID</label>' +
+              '<input id="buy-tx-id" name="transaction_id" type="text" placeholder="e.g. 9K7A2B4C1D" required>' +
+            '</div>' +
+            '<div class="modal-actions">' +
+              '<button type="button" class="btn" id="buy-back">Back</button>' +
+              '<button type="button" class="btn btn-primary" id="buy-submit">Submit Payment</button>' +
+            '</div>' +
+          '</div>' +
+        '</div>';
+      document.body.appendChild(modal);
+
+      var modalAlert = document.getElementById('buy-modal-alert');
+      var step1El = document.getElementById('buy-step-1');
+      var step2El = document.getElementById('buy-step-2');
+      var detailsEl = document.getElementById('buy-product-details');
+      var qtyInput = document.getElementById('buy-qty');
+      var totalEl = document.getElementById('buy-total');
+      var payAmountEl = document.getElementById('buy-pay-amount');
+      var payMethodNameEl = document.getElementById('buy-pay-method-name');
+      var txInput = document.getElementById('buy-tx-id');
+      var submitBtn = document.getElementById('buy-submit');
+
+      function updateBuyTotal() {
+        if (!activeListing) return;
+        var qty = Number(qtyInput.value) || 0;
+        var total = Math.round(qty * activeListing.price_per_kg * 100) / 100;
+        totalEl.textContent = money(total);
+        payAmountEl.textContent = money(total);
+      }
+
+      function closeModal() {
+        modal.hidden = true;
+        activeListing = null;
+        modalAlert.innerHTML = '';
+      }
+
+      function openBuyModal(listing) {
+        activeListing = listing;
+        modalAlert.innerHTML = '';
+        step1El.hidden = false;
+        step2El.hidden = true;
+        detailsEl.innerHTML =
+          '<p><strong>' + EW.escapeHtml(listing.title) + '</strong></p>' +
+          '<p class="hint small">' + EW.escapeHtml(listing.waste_category.name) + ' · ' + EW.escapeHtml(listing.district.name) + '</p>' +
+          '<p class="hint small">Price: ' + money(listing.price_per_kg) + '/kg · Available: ' + listing.remaining_kg.toFixed(2) + ' kg</p>';
+        qtyInput.max = listing.remaining_kg;
+        qtyInput.value = Math.min(1, listing.remaining_kg).toFixed(1);
+        txInput.value = '';
+        updateBuyTotal();
+        modal.hidden = false;
+        qtyInput.focus();
+      }
+
+      qtyInput.addEventListener('input', updateBuyTotal);
+      document.getElementById('buy-modal-close').addEventListener('click', closeModal);
+      document.getElementById('buy-cancel-1').addEventListener('click', closeModal);
+      modal.addEventListener('click', function (e) {
+        if (e.target === modal) closeModal();
+      });
+
+      modal.querySelectorAll('input[name="payment_method"]').forEach(function (radio) {
+        radio.addEventListener('change', function () {
+          payMethodNameEl.textContent = radio.value === 'nagad' ? 'Nagad' : 'bKash';
+        });
+      });
+
+      document.getElementById('buy-next').addEventListener('click', function () {
+        modalAlert.innerHTML = '';
+        if (!activeListing) return;
+        var qty = Number(qtyInput.value);
+        if (!(qty >= 0.1)) {
+          EW.showAlert(modalAlert, 'error', 'Enter at least 0.1 kg.');
+          return;
+        }
+        if (qty > activeListing.remaining_kg) {
+          EW.showAlert(modalAlert, 'error', 'Only ' + activeListing.remaining_kg.toFixed(2) + ' kg is left in this listing.');
+          return;
+        }
+        updateBuyTotal();
+        step1El.hidden = true;
+        step2El.hidden = false;
+        txInput.focus();
+      });
+
+      document.getElementById('buy-back').addEventListener('click', function () {
+        modalAlert.innerHTML = '';
+        step2El.hidden = true;
+        step1El.hidden = false;
+      });
+
+      submitBtn.addEventListener('click', async function () {
+        if (!activeListing) return;
+        modalAlert.innerHTML = '';
+        var methodEl = modal.querySelector('input[name="payment_method"]:checked');
+        var paymentMethod = methodEl ? methodEl.value : 'bkash';
+        var txId = txInput.value.trim();
+        if (txId.length < 4) {
+          EW.showAlert(modalAlert, 'error', 'Enter a valid Transaction ID (at least 4 characters).');
+          return;
+        }
+        submitBtn.disabled = true;
+        var result = await EW.api('/recycler/listings/' + activeListing.id + '/purchase', {
+          method: 'POST',
+          body: {
+            quantity_kg: Number(qtyInput.value),
+            payment_method: paymentMethod,
+            transaction_id: txId
+          }
+        });
+        submitBtn.disabled = false;
+        if (!result.ok) {
+          EW.showAlert(modalAlert, 'error', result.message || 'Could not submit payment.');
+          return;
+        }
+        closeModal();
+        EW.showAlert(
+          alertBox,
+          'success',
+          'Payment submitted (' + (result.data.payment_method === 'nagad' ? 'Nagad' : 'bKash') + ' · ' + result.data.transaction_id + ') for ' +
+          result.data.quantity_kg.toFixed(2) + ' kg (' + money(result.data.total_price) + '). Status: Pending verification.'
+        );
+        await loadListings();
+        if (hasLoadedRecs && !document.getElementById('ai-recs-stale-hint')) {
+          recsOut.insertAdjacentHTML('beforeend', '<p class="hint small" id="ai-recs-stale-hint">Listings updated — click Refresh Recommendations to re-rank.</p>');
+        }
+      });
+
+      list.addEventListener('click', function (event) {
+        var btn = event.target.closest('button[data-buy-open]');
+        if (!btn) return;
+        var id = Number(btn.dataset.buyOpen);
+        var listing = currentListings.find(function (l) { return l.id === id; });
+        if (listing) openBuyModal(listing);
+      });
+
+      await loadListings();
+    })();
+  </script>
+</body>
+</html>

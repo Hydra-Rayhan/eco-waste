@@ -1,0 +1,101 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>My requests · EcoWaste</title>
+  <link rel="stylesheet" href="/css/styles.css">
+</head>
+<body>
+  <header class="site-header" id="header"></header>
+
+  <main class="container section">
+    <div class="page-heading row">
+      <div>
+        <h1>My waste requests</h1>
+        <p class="hint">Track every pickup you have submitted.</p>
+      </div>
+      <a class="btn btn-primary" href="/household/new.html">Submit waste</a>
+    </div>
+
+    <div id="alert"></div>
+    <div id="kpis" class="kpi-grid"></div>
+    <div id="list"><div class="card eco-shimmer" style="height:120px;"></div></div>
+  </main>
+
+  <script src="/js/app.js"></script>
+  <script src="/js/fluid-pagination.js"></script>
+  <script>
+    (async function () {
+      var EW = window.EcoWaste;
+      var user = await EW.requireUser(['household']);
+      EW.renderHeader(document.getElementById('header'), user);
+
+      var result = await EW.api('/pickup-requests');
+      var list = document.getElementById('list');
+      if (!result.ok) {
+        EW.showAlert(document.getElementById('alert'), 'error', result.message || 'Could not load your requests.');
+        return;
+      }
+
+      if (result.data.length === 0) {
+        document.getElementById('kpis').innerHTML = '';
+        list.innerHTML = '<div class="empty"><p>You have not submitted any waste yet.</p>' +
+          '<a class="btn btn-primary" href="/household/new.html">Submit your first request</a></div>';
+        return;
+      }
+
+      var total = result.data.length;
+      var active = result.data.filter(function (r) { return r.status !== 'completed' && r.status !== 'cancelled'; }).length;
+      var done = result.data.filter(function (r) { return r.status === 'completed'; }).length;
+      document.getElementById('kpis').innerHTML =
+        '<div class="kpi-card"><div class="kpi-label">Total Requests</div><div class="kpi-value">' + total + '</div></div>' +
+        '<div class="kpi-card"><div class="kpi-label">Active Pickups</div><div class="kpi-value">' + active + '</div></div>' +
+        '<div class="kpi-card"><div class="kpi-label">Completed</div><div class="kpi-value">' + done + '</div></div>';
+
+      var pageSize = 6;
+      var currentPage = 1;
+      var allItems = result.data;
+      var pagerContainer = document.createElement('div');
+      list.parentNode.insertBefore(pagerContainer, list.nextSibling);
+
+      function renderPage(page) {
+        currentPage = page;
+        var totalPages = Math.max(1, Math.ceil(allItems.length / pageSize));
+        var slice = allItems.slice((currentPage - 1) * pageSize, currentPage * pageSize);
+        list.innerHTML = '<div class="item-card-grid">' +
+          slice.map(function (pickup) {
+            var scheduled = pickup.scheduled_at ? EW.formatDateTime(pickup.scheduled_at) : '—';
+            var bgUrl = pickup.photo_url || '/images/seed/plastic-waste.jpg';
+            return '<article class="item-card item-card--has-bg" style="background-image:url(\'' + EW.escapeHtml(bgUrl) + '\')">' +
+              '<div class="item-card-head">' +
+                '<h3 class="item-card-title">' + EW.escapeHtml(pickup.waste_category.name) + '</h3>' +
+                EW.statusBadge(pickup.status) +
+              '</div>' +
+              '<div class="item-card-meta">' +
+                '<div class="item-card-field"><span class="item-card-label">Pickup address</span><span>' + EW.escapeHtml(pickup.pickup_address) + '</span></div>' +
+                '<div class="item-card-field"><span class="item-card-label">Preferred date</span><span>' + EW.formatDay(pickup.preferred_pickup_date) + '</span></div>' +
+                '<div class="item-card-field"><span class="item-card-label">Scheduled pickup</span><span>' + (pickup.scheduled_at ? '<strong>' + EW.escapeHtml(scheduled) + '</strong>' : '<span class="muted">—</span>') + '</span></div>' +
+              '</div>' +
+              '<div class="item-card-actions"><a class="btn btn-outline" href="/household/detail.html?id=' + pickup.id + '">View</a></div>' +
+            '</article>';
+          }).join('') +
+        '</div>';
+
+        if (window.EcoWasteFluidPagination) {
+          window.EcoWasteFluidPagination.mount(pagerContainer, {
+            currentPage: currentPage,
+            totalPages: totalPages,
+            totalItems: allItems.length,
+            pageSize: pageSize,
+            onPageChange: renderPage,
+            scrollTarget: list
+          });
+        }
+      }
+
+      renderPage(1);
+    })();
+  </script>
+</body>
+</html>

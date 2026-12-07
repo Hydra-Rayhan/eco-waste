@@ -1,0 +1,81 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Collector feedback · EcoWaste</title>
+  <link rel="stylesheet" href="/css/styles.css">
+</head>
+<body>
+  <header class="site-header" id="header"></header>
+  <main class="container section">
+    <h1 class="page-heading">Collector feedback</h1>
+    <div id="alert"></div>
+    <p id="summary" class="hint"></p>
+    <div class="field">
+      <label for="rating-filter">Filter by rating</label>
+      <select id="rating-filter" name="rating">
+        <option value="">All</option>
+        <option value="1">1</option>
+        <option value="2">2</option>
+        <option value="3">3</option>
+        <option value="4">4</option>
+        <option value="5">5</option>
+      </select>
+    </div>
+    <div id="list"></div>
+  </main>
+
+  <script src="/js/app.js"></script>
+  <script>
+    (async function () {
+      var EW = window.EcoWaste;
+      var user = await EW.requireUser(['municipal_officer']);
+      EW.renderHeader(document.getElementById('header'), user);
+
+      var alertBox = document.getElementById('alert');
+      var summary = document.getElementById('summary');
+      var list = document.getElementById('list');
+      var filter = document.getElementById('rating-filter');
+
+      function stars(rating) {
+        return '★'.repeat(rating) + '☆'.repeat(5 - rating);
+      }
+
+      async function load() {
+        EW.showAlert(alertBox, 'error', '');
+        var query = filter.value ? '?rating=' + encodeURIComponent(filter.value) : '';
+        var res = await EW.api('/municipal/feedback' + query);
+        if (!res.ok) {
+          var detail = res.errors && res.errors.rating;
+          EW.showAlert(alertBox, 'error', (detail && detail[0]) || res.message || 'Could not load feedback.');
+          return;
+        }
+        var body = res.data;
+        var rows = body.data;
+        summary.textContent = rows.length
+          ? body.total + (body.total === 1 ? ' rating' : ' ratings') + ', average ' + Number(body.average_rating).toFixed(1) + ' out of 5'
+          : '0 ratings';
+        if (!rows.length) {
+          list.innerHTML = '<div class="empty"><p>No feedback yet.</p></div>';
+          return;
+        }
+        list.innerHTML = '<div class="table-wrap"><table><thead><tr>' +
+          '<th>Rating</th><th>Comment</th><th>Collector</th><th>Household</th><th>Date</th>' +
+          '</tr></thead><tbody>' + rows.map(function (row) {
+            return '<tr>' +
+              '<td><span aria-label="' + row.rating + ' out of 5">' + stars(row.rating) + '</span></td>' +
+              '<td>' + EW.escapeHtml(row.comment) + '</td>' +
+              '<td>' + EW.escapeHtml(row.collector_name) + '</td>' +
+              '<td>' + EW.escapeHtml(row.household_name) + '</td>' +
+              '<td>' + EW.formatDateTime(row.created_at) + '</td>' +
+              '</tr>';
+          }).join('') + '</tbody></table></div>';
+      }
+
+      filter.addEventListener('change', load);
+      await load();
+    })();
+  </script>
+</body>
+</html>

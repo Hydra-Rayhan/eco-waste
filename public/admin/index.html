@@ -1,0 +1,63 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Admin overview · EcoWaste</title>
+  <link rel="stylesheet" href="/css/styles.css">
+</head>
+<body>
+  <header class="site-header" id="header"></header>
+
+  <main class="container section">
+    <h1 class="page-heading">Overview</h1>
+    <div id="alert"></div>
+    <div class="kpi-grid" id="stats"></div>
+    <div class="grid grid-2" style="margin-top:1.25rem;">
+      <div class="card">
+        <h2 style="font-size:1.05rem; margin-bottom:0.75rem;">Quick Actions</h2>
+        <div style="display:flex; flex-wrap:wrap; gap:0.5rem;">
+          <a class="btn btn-primary" href="/admin/users.html"><svg class="arrow" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></svg> Manage Users</a>
+          <a class="btn btn-secondary" href="/admin/categories.html"><svg class="arrow" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></svg> Add Category</a>
+          <a class="btn btn-secondary" href="/admin/requests.html"><svg class="arrow" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></svg> Review Requests</a>
+        </div>
+      </div>
+      <div class="card">
+        <h2 style="font-size:1.05rem; margin-bottom:0.5rem;">System Status</h2>
+        <p class="hint">All role portals (Household, Collector, Municipal, Recycler) and Gemini AI services are active.</p>
+      </div>
+    </div>
+  </main>
+
+  <script src="/js/app.js"></script>
+  <script>
+    (async function () {
+      var EW = window.EcoWaste;
+      var user = await EW.requireUser(['admin']);
+      EW.renderHeader(document.getElementById('header'), user);
+
+      var result = await EW.api('/admin/stats');
+      if (!result.ok) {
+        EW.showAlert(document.getElementById('alert'), 'error', result.message || 'Could not load statistics.');
+        return;
+      }
+
+      var cards = [
+        { label: 'Users', value: result.data.users, href: '/admin/users.html', action: 'Manage users' },
+        { label: 'Requests', value: result.data.requests, href: '/admin/requests.html', action: 'View requests' },
+        { label: 'Open requests', value: result.data.open_requests, href: '/admin/requests.html', action: 'Filter open' },
+        { label: 'Active categories', value: result.data.active_categories, href: '/admin/categories.html', action: 'Edit categories' }
+      ];
+      document.getElementById('stats').innerHTML = cards.map(function (card) {
+        return '<a class="card kpi-card" href="' + card.href + '" style="display:block; text-decoration:none; color:inherit;">' +
+          '<div class="kpi-label">' + card.label + '</div>' +
+          '<div class="kpi-value">' + card.value + '</div>' +
+          '<div class="hint" style="display:flex;align-items:center;gap:5px;margin-top:6px;">' +
+            '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></svg>' +
+            card.action +
+          '</div></a>';
+      }).join('');
+    })();
+  </script>
+</body>
+</html>

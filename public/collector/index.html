@@ -1,0 +1,370 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Pickup requests · EcoWaste</title>
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="">
+  <link rel="stylesheet" href="/css/styles.css">
+</head>
+<body>
+  <header class="site-header" id="header"></header>
+
+  <main class="container section">
+    <div class="page-heading row">
+      <div>
+        <h1 id="page-title">Pickup requests</h1>
+        <p class="hint" id="page-subtitle">Requests in your area, automatically ordered from nearest when your location is set.</p>
+      </div>
+    </div>
+
+    <div class="card" style="margin-bottom:1rem;" id="collector-location-card">
+      <div class="location-bar" style="margin-bottom:0;">
+        <div class="location-bar-info">
+          <strong>Your collection location</strong>
+          <span class="hint" id="collector-location-text">Loading location…</span>
+        </div>
+        <div class="location-bar-actions">
+          <button type="button" class="btn btn-secondary" id="collector-use-gps">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 2v3"/><path d="M12 19v3"/><path d="M2 12h3"/><path d="M19 12h3"/><circle cx="12" cy="12" r="8"/></svg>
+            Use my GPS
+          </button>
+          <button type="button" class="btn btn-secondary" id="collector-toggle-picker">Pick on map</button>
+        </div>
+      </div>
+
+      <div id="collector-picker-panel" hidden style="margin-top:0.9rem; border-top:1px solid var(--line); padding-top:0.9rem;">
+        <div class="location-input-row">
+          <input id="collector_address" maxlength="255" placeholder="Search area or street in your district">
+          <button type="button" class="btn btn-secondary" id="collector-find">Find</button>
+          <button type="button" class="btn btn-primary" id="collector-save-location">Save location</button>
+        </div>
+        <input type="hidden" id="collector_lat">
+        <input type="hidden" id="collector_lng">
+        <div class="location-actions">
+          <span class="location-coords" id="collector-coords">Click map to drop your current location pin</span>
+          <button type="button" class="btn btn-secondary" id="collector-clear-pin" hidden>Clear pin</button>
+        </div>
+        <div id="collector-picker-map" class="location-map" role="region" aria-label="Collector location map"></div>
+      </div>
+    </div>
+
+    <nav class="tabs" aria-label="Request lists">
+      <a class="tab" href="/collector/?tab=open" data-tab="open">Open requests</a>
+      <a class="tab" href="/collector/?tab=assigned" data-tab="assigned">My Tasks</a>
+    </nav>
+
+    <form id="collector-filters" class="filter-bar" style="margin-bottom:1rem;">
+      <select id="radius-filter" name="radius_km" aria-label="Filter by distance" style="width:auto; min-width:190px;">
+        <option value="">Nearest first (All in district)</option>
+        <option value="2">Within 2 km</option>
+        <option value="5">Within 5 km</option>
+        <option value="10">Within 10 km</option>
+        <option value="25">Within 25 km</option>
+      </select>
+      <select id="category-filter" name="category_id" aria-label="Filter by waste type" style="width:auto; min-width:160px;">
+        <option value="">All waste types</option>
+      </select>
+      <select id="sort-filter" name="sort" aria-label="Sort requests" style="width:auto; min-width:150px;">
+        <option value="nearest">Nearest first</option>
+        <option value="date">Preferred date</option>
+      </select>
+      <button type="button" class="btn btn-secondary" id="toggle-nearby-map">Show map</button>
+    </form>
+
+    <div id="nearby-map" class="collector-map" hidden role="region" aria-label="Nearby pickups map"></div>
+    <div id="alert"></div>
+    <div id="list"><div class="card eco-shimmer" style="height:120px;"></div></div>
+  </main>
+
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
+  <script src="/js/app.js"></script>
+  <script src="/js/location-picker.js"></script>
+  <script>
+    (async function () {
+      var EW = window.EcoWaste;
+      var EWL = window.EcoWasteLocation;
+      var user = await EW.requireUser(['collector']);
+      var headerEl = document.getElementById('header');
+      EW.renderHeader(headerEl, user);
+
+      var tab = new URLSearchParams(window.location.search).get('tab') === 'assigned' ? 'assigned' : 'open';
+      document.querySelectorAll('.tab').forEach(function (link) {
+        if (link.dataset.tab === tab) link.setAttribute('aria-current', 'page');
+      });
+
+      var alertBox = document.getElementById('alert');
+      var list = document.getElementById('list');
+      var locText = document.getElementById('collector-location-text');
+      var pageTitle = document.getElementById('page-title');
+      var pageSubtitle = document.getElementById('page-subtitle');
+      var pickerPanel = document.getElementById('collector-picker-panel');
+      var togglePickerBtn = document.getElementById('collector-toggle-picker');
+      var gpsBtn = document.getElementById('collector-use-gps');
+      var saveLocBtn = document.getElementById('collector-save-location');
+      var addressInput = document.getElementById('collector_address');
+      var latInput = document.getElementById('collector_lat');
+      var lngInput = document.getElementById('collector_lng');
+
+      var radiusFilter = document.getElementById('radius-filter');
+      var categoryFilter = document.getElementById('category-filter');
+      var sortFilter = document.getElementById('sort-filter');
+      var toggleMapBtn = document.getElementById('toggle-nearby-map');
+      var nearbyMapEl = document.getElementById('nearby-map');
+      var nearbyMap = null;
+      var nearbyLayer = null;
+      var latestItems = [];
+
+      if (tab === 'assigned') {
+        categoryFilter.hidden = true;
+        radiusFilter.hidden = true;
+        sortFilter.options[1].value = 'recent';
+        sortFilter.options[1].textContent = 'Most recent';
+      }
+
+      var districtCenter = null;
+      var locRes = await EW.api('/locations');
+      if (locRes.ok && user.district) {
+        for (var i = 0; i < locRes.data.data.length; i++) {
+          var match = locRes.data.data[i].districts.find(function (d) { return d.id === user.district.id; });
+          if (match && match.latitude != null && match.longitude != null) {
+            districtCenter = [match.latitude, match.longitude];
+            break;
+          }
+        }
+      }
+
+      var catRes = await EW.api('/waste-categories');
+      if (catRes.ok) {
+        catRes.data.data.forEach(function (c) {
+          var opt = document.createElement('option');
+          opt.value = c.id;
+          opt.textContent = c.name;
+          categoryFilter.appendChild(opt);
+        });
+      }
+
+      function renderLocationSummary() {
+        var hasLoc = user.latitude != null && user.longitude != null;
+        if (hasLoc) {
+          var label = user.location_address || (user.district ? user.district.name : 'Pinned location');
+          locText.innerHTML = '<strong>' + EW.escapeHtml(label) + '</strong> · <span class="mono">' +
+            Number(user.latitude).toFixed(5) + ', ' + Number(user.longitude).toFixed(5) + '</span>';
+          pageTitle.textContent = tab === 'assigned'
+            ? 'My tasks near ' + (user.location_address ? user.location_address.split(',')[0] : user.district.name)
+            : 'Pickup requests near ' + (user.location_address ? user.location_address.split(',')[0] : user.district.name);
+          pageSubtitle.textContent = 'Automatically sorted from nearest to your location (' + EW.escapeHtml(user.district ? user.district.name : '') + ' district).';
+          radiusFilter.disabled = false;
+        } else {
+          locText.textContent = (user.district ? user.district.name + ' district' : 'No district') +
+            ' — tap "Use my GPS" or "Pick on map" to auto-filter pickups near you.';
+          pageTitle.textContent = 'Pickup requests in ' + (user.district ? user.district.name : 'my district');
+          pageSubtitle.textContent = 'Set your exact location above so nearby pickups appear first.';
+          radiusFilter.disabled = true;
+          radiusFilter.value = '';
+        }
+      }
+
+      var picker = EWL.createPicker({
+        addressInput: addressInput,
+        latInput: latInput,
+        lngInput: lngInput,
+        coordsEl: document.getElementById('collector-coords'),
+        clearBtn: document.getElementById('collector-clear-pin'),
+        mapEl: document.getElementById('collector-picker-map'),
+        findBtn: document.getElementById('collector-find'),
+        initialCenter: user.latitude != null && user.longitude != null ? [user.latitude, user.longitude] : (districtCenter || [23.8103, 90.4125]),
+        initialZoom: user.latitude != null ? 14 : 12,
+        initialPin: user.latitude != null && user.longitude != null ? { latitude: user.latitude, longitude: user.longitude } : null,
+        searchContextName: user.district ? user.district.name : ''
+      });
+      if (user.location_address) {
+        addressInput.value = user.location_address;
+      }
+
+      togglePickerBtn.addEventListener('click', function () {
+        pickerPanel.hidden = !pickerPanel.hidden;
+        togglePickerBtn.textContent = pickerPanel.hidden ? 'Pick on map' : 'Hide map picker';
+        if (!pickerPanel.hidden) picker.invalidateSize();
+      });
+
+      async function saveCollectorLocation(lat, lng, addr) {
+        var res = await EW.api('/auth/location', {
+          method: 'PATCH',
+          body: {
+            location_address: addr || null,
+            latitude: lat,
+            longitude: lng
+          }
+        });
+        if (!res.ok) {
+          EW.showAlert(alertBox, 'error', res.message || 'Could not save your location.');
+          return false;
+        }
+        user = res.data;
+        EW.renderHeader(headerEl, user);
+        renderLocationSummary();
+        if (EW.showToast) EW.showToast('success', 'Collection location updated. Sorting from nearest.');
+        await loadRequests();
+        return true;
+      }
+
+      saveLocBtn.addEventListener('click', async function () {
+        saveLocBtn.disabled = true;
+        var lat = latInput.value ? Number(latInput.value) : null;
+        var lng = lngInput.value ? Number(lngInput.value) : null;
+        var addr = addressInput.value.trim();
+        await saveCollectorLocation(lat, lng, addr);
+        saveLocBtn.disabled = false;
+      });
+
+      gpsBtn.addEventListener('click', function () {
+        if (!navigator.geolocation) {
+          if (EW.showToast) EW.showToast('error', 'Location services are not supported in this browser.');
+          return;
+        }
+        gpsBtn.disabled = true;
+        locText.textContent = 'Detecting your GPS location…';
+        navigator.geolocation.getCurrentPosition(
+          async function (pos) {
+            gpsBtn.disabled = false;
+            var lat = pos.coords.latitude;
+            var lng = pos.coords.longitude;
+            var place = await EWL.reverseGeocode(lat, lng);
+            var label = (place && (place.shortName || place.displayName)) || '';
+            if (label) addressInput.value = label;
+            picker.setPin(lat, lng, { pan: true, reverse: false });
+            await saveCollectorLocation(lat, lng, label);
+          },
+          function () {
+            gpsBtn.disabled = false;
+            renderLocationSummary();
+            if (EW.showToast) EW.showToast('warn', 'Could not access your GPS location. Use "Pick on map" instead.');
+          },
+          { enableHighAccuracy: true, timeout: 10000, maximumAge: 60000 }
+        );
+      });
+
+      function renderNearbyMap() {
+        if (nearbyMapEl.hidden || !window.L) return;
+        if (!nearbyMap) {
+          var start = user.latitude != null && user.longitude != null ? [user.latitude, user.longitude] : (districtCenter || [23.8103, 90.4125]);
+          nearbyMap = window.L.map(nearbyMapEl, { scrollWheelZoom: false }).setView(start, 13);
+          window.L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+            maxZoom: 19,
+            attribution: '&copy; OpenStreetMap contributors'
+          }).addTo(nearbyMap);
+          nearbyLayer = window.L.layerGroup().addTo(nearbyMap);
+        }
+        nearbyLayer.clearLayers();
+        var bounds = [];
+
+        if (user.latitude != null && user.longitude != null) {
+          var me = window.L.circleMarker([user.latitude, user.longitude], {
+            radius: 9,
+            color: '#2563eb',
+            fillColor: '#3b82f6',
+            fillOpacity: 0.95,
+            weight: 2
+          }).addTo(nearbyLayer);
+          me.bindPopup('<strong>You</strong><br>' + EW.escapeHtml(user.location_address || 'Your location'));
+          bounds.push([user.latitude, user.longitude]);
+        }
+
+        latestItems.forEach(function (pickup) {
+          if (pickup.pickup_latitude == null || pickup.pickup_longitude == null) return;
+          var dist = EWL.formatDistance(pickup.distance_km);
+          var marker = window.L.marker([pickup.pickup_latitude, pickup.pickup_longitude]).addTo(nearbyLayer);
+          marker.bindPopup(
+            '<strong>' + EW.escapeHtml(pickup.waste_category.name) + '</strong> (' + pickup.estimated_quantity_kg + ' kg)' +
+            (dist ? '<br><span style="color:#16a34a;font-weight:600;">' + EW.escapeHtml(dist) + '</span>' : '') +
+            '<br>' + EW.escapeHtml(pickup.pickup_address) +
+            '<br><a href="/collector/detail.html?id=' + pickup.id + '">Open request</a>'
+          );
+          bounds.push([pickup.pickup_latitude, pickup.pickup_longitude]);
+        });
+
+        setTimeout(function () {
+          nearbyMap.invalidateSize();
+          if (bounds.length > 1) nearbyMap.fitBounds(bounds, { padding: [36, 36], maxZoom: 15 });
+          else if (bounds.length === 1) nearbyMap.setView(bounds[0], 14);
+        }, 50);
+      }
+
+      toggleMapBtn.addEventListener('click', function () {
+        nearbyMapEl.hidden = !nearbyMapEl.hidden;
+        toggleMapBtn.textContent = nearbyMapEl.hidden ? 'Show map' : 'Hide map';
+        if (!nearbyMapEl.hidden) renderNearbyMap();
+      });
+
+      async function loadRequests() {
+        var params = new URLSearchParams();
+        if (user.latitude != null && user.longitude != null) {
+          params.set('lat', String(user.latitude));
+          params.set('lng', String(user.longitude));
+        }
+        if (tab === 'open') {
+          if (radiusFilter.value) params.set('radius_km', radiusFilter.value);
+          if (categoryFilter.value) params.set('category_id', categoryFilter.value);
+          params.set('sort', sortFilter.value || 'nearest');
+        } else {
+          params.set('sort', sortFilter.value === 'recent' ? 'recent' : 'nearest');
+        }
+
+        var basePath = tab === 'assigned' ? '/pickup-requests/assigned' : '/pickup-requests/available';
+        var queryStr = params.toString();
+        var result = await EW.api(basePath + (queryStr ? '?' + queryStr : ''));
+        if (!result.ok) {
+          EW.showAlert(alertBox, 'error', result.message || 'Could not load requests.');
+          return;
+        }
+
+        latestItems = result.data;
+        renderNearbyMap();
+
+        if (result.data.length === 0) {
+          var emptyMsg = tab === 'assigned'
+            ? 'No requests are assigned to you right now.'
+            : (radiusFilter.value
+              ? 'No open requests within ' + radiusFilter.value + ' km. Try increasing the distance filter.'
+              : 'No open requests in your district.');
+          list.innerHTML = '<div class="empty"><p>' + emptyMsg + '</p></div>';
+          return;
+        }
+
+        list.innerHTML = '<div class="card"><div class="table-wrap"><table><thead><tr>' +
+          '<th>Waste</th><th>Actual location</th><th>Distance</th><th>Household</th><th>Preferred date</th><th>Status</th><th></th>' +
+          '</tr></thead><tbody>' +
+          result.data.map(function (pickup) {
+            var hasPin = pickup.pickup_latitude != null && pickup.pickup_longitude != null;
+            var distLabel = EWL.formatDistance(pickup.distance_km);
+            var distHtml = distLabel
+              ? '<span class="distance-badge' + (pickup.distance_km <= 3 ? ' is-near' : '') + '">' + EW.escapeHtml(distLabel) + '</span>'
+              : (hasPin ? '<span class="hint">Set your location</span>' : '<span class="hint">No GPS pin</span>');
+            var pinSub = hasPin
+              ? '<span class="location-sub mono">' + pickup.pickup_latitude.toFixed(4) + ', ' + pickup.pickup_longitude.toFixed(4) + '</span>'
+              : '<span class="location-sub">' + EW.escapeHtml(pickup.district.name) + '</span>';
+
+            return '<tr>' +
+              '<td><strong>' + EW.escapeHtml(pickup.waste_category.name) + '</strong><span class="location-sub">' + pickup.estimated_quantity_kg + ' kg</span></td>' +
+              '<td>' + EW.escapeHtml(pickup.pickup_address) + pinSub + '</td>' +
+              '<td>' + distHtml + '</td>' +
+              '<td>' + EW.escapeHtml(pickup.household.name) + '</td>' +
+              '<td>' + EW.formatDay(pickup.preferred_pickup_date) + '</td>' +
+              '<td>' + EW.statusBadge(pickup.status) + '</td>' +
+              '<td><a href="/collector/detail.html?id=' + pickup.id + '">Open</a></td>' +
+              '</tr>';
+          }).join('') +
+          '</tbody></table></div></div>';
+      }
+
+      [radiusFilter, categoryFilter, sortFilter].forEach(function (el) {
+        el.addEventListener('change', loadRequests);
+      });
+
+      renderLocationSummary();
+      await loadRequests();
+    })();
+  </script>
+</body>
+</html>

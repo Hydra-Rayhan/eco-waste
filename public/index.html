@@ -1,0 +1,160 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>EcoWaste</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600&family=Outfit:wght@500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/css/styles.css">
+  <style>
+    .landing-header {
+      position: sticky; top: 0; z-index: 40;
+      background: var(--surface);
+      border-bottom: 1px solid var(--line);
+    }
+    .landing-header-inner {
+      max-width: 72rem; margin: 0 auto; padding: 0 1.25rem;
+      display: flex; align-items: center; justify-content: space-between; height: 64px;
+    }
+    .landing-brand {
+      display: inline-flex; align-items: center; gap: 10px;
+      font-family: "Outfit", system-ui, sans-serif; font-weight: 700; font-size: 1.15rem;
+      color: var(--ink); text-decoration: none;
+    }
+    .landing-brand-mark {
+      width: 32px; height: 32px; border-radius: 9px;
+      background: var(--info-soft); border: 1px solid var(--line);
+      display: grid; place-items: center; color: var(--brand);
+    }
+    .landing-hero {
+      display: grid; grid-template-columns: 1.15fr 0.85fr; gap: 2rem; align-items: center;
+      padding: 3.5rem 0 2.5rem;
+    }
+    @media (max-width: 860px) { .landing-hero { grid-template-columns: 1fr; } }
+    .landing-eyebrow {
+      display: inline-flex; align-items: center; gap: 8px;
+      font-family: "JetBrains Mono", monospace; font-size: 0.75rem; font-weight: 600;
+      letter-spacing: 0.06em; text-transform: uppercase;
+      color: var(--brand); background: var(--info-soft);
+      border: 1px solid var(--line); padding: 4px 10px; border-radius: 9999px;
+    }
+    .landing-hero h1 {
+      font-family: "Outfit", system-ui, sans-serif;
+      font-size: clamp(2.1rem, 4vw, 3.1rem);
+      line-height: 1.1; letter-spacing: -0.02em; margin: 0.9rem 0 1rem;
+    }
+    .landing-lead { color: var(--muted); font-size: 1.05rem; max-width: 52ch; margin: 0 0 1.5rem; }
+    .landing-bento-grid {
+      display: grid; grid-template-columns: repeat(3, 1fr); gap: 1rem; margin: 1.5rem 0 2.5rem;
+    }
+    @media (max-width: 768px) { .landing-bento-grid { grid-template-columns: 1fr; } }
+    .landing-badge {
+      display: inline-flex; align-items: center; gap: 6px;
+      font-family: "JetBrains Mono", monospace; font-size: 0.72rem; font-weight: 600;
+      padding: 3px 8px; border-radius: 6px;
+      background: var(--info-soft); color: var(--brand); border: 1px solid var(--line);
+    }
+    .mono { font-family: "JetBrains Mono", monospace; }
+  </style>
+</head>
+<body>
+  <header class="landing-header">
+    <div class="landing-header-inner">
+      <a href="/" class="landing-brand">
+        <span class="landing-brand-mark">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 20A7 7 0 0 1 9.8 6.1C15.5 5 17 4.48 19 2c1 2 2 4.18 2 8 0 5.5-4.78 10-10 10Z"/><path d="M2 21c0-3 1.85-5.36 5.08-6C9.5 14.52 12 13 13 12"/></svg>
+        </span>
+        EcoWaste
+      </a>
+      <div style="display:flex; align-items:center; gap:10px;">
+        <button class="btn btn-secondary" id="landing-theme-toggle" type="button" aria-label="Toggle theme">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M4.93 4.93l1.41 1.41m11.32 11.32 1.41 1.41M2 12h2m16 0h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></svg>
+          <span>Theme</span>
+        </button>
+        <a href="/login.html" class="btn btn-secondary">Sign in</a>
+        <a href="/register.html" class="btn btn-primary">
+          <svg class="arrow" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></svg>
+          Get started
+        </a>
+      </div>
+    </div>
+  </header>
+
+  <main class="container">
+    <section class="landing-hero">
+      <div>
+        <span class="landing-eyebrow">WASTE LESS · LIVE GREENER</span>
+        <h1>Turn Waste Into Worth.</h1>
+        <p class="landing-lead">A unified civic &amp; circular-economy platform connecting households, verified collectors, recyclers, and municipal teams with zero-friction scheduling.</p>
+        <div style="display:flex; flex-wrap:wrap; gap:12px;">
+          <a href="/register.html" class="btn btn-primary">
+            <svg class="arrow" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></svg>
+            Create an account
+          </a>
+          <a href="/login.html" class="btn btn-secondary">I already have an account</a>
+        </div>
+      </div>
+
+      <div class="card">
+        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px;">
+          <span class="mono" style="font-size:0.8rem; color:var(--muted);">DISTRICT COORDINATION · LIVE</span>
+          <span class="landing-badge">LOCAL</span>
+        </div>
+        <div style="display:grid; grid-template-columns:1fr 1fr; gap:10px;">
+          <div style="padding:12px; border-radius:10px; background:var(--page); border:1px solid var(--line);">
+            <div style="font-size:0.78rem; color:var(--muted);">Pickup Window</div>
+            <div class="mono" style="font-size:1.25rem; font-weight:600; color:var(--brand);">30 Days</div>
+          </div>
+          <div style="padding:12px; border-radius:10px; background:var(--page); border:1px solid var(--line);">
+            <div style="font-size:0.78rem; color:var(--muted);">Districts</div>
+            <div class="mono" style="font-size:1.25rem; font-weight:600;">64</div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="landing-bento-grid">
+      <div class="card">
+        <span class="landing-badge">01 · SUBMIT</span>
+        <h3 style="margin:10px 0 6px;">Household Requests</h3>
+        <p style="margin:0; font-size:0.9rem; color:var(--muted);">Choose the waste type, estimated weight, pickup address, and preferred date within 30 days.</p>
+      </div>
+      <div class="card">
+        <span class="landing-badge">02 · COLLECT</span>
+        <h3 style="margin:10px 0 6px;">Verified Routes</h3>
+        <p style="margin:0; font-size:0.9rem; color:var(--muted);">Collectors in your district claim open requests, schedule pickups, and record actual weights.</p>
+      </div>
+      <div class="card">
+        <span class="landing-badge">03 · TRACK</span>
+        <h3 style="margin:10px 0 6px;">Circular Analytics</h3>
+        <p style="margin:0; font-size:0.9rem; color:var(--muted);">Follow every pickup from request to completion, verified material, and recycler purchase.</p>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container" style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:1rem;">
+      <span>EcoWaste · Local circular waste coordination</span>
+      <span class="mono" style="font-size:0.8rem; color:var(--muted);">Phase 1 · Hydra UI</span>
+    </div>
+  </footer>
+
+  <script src="/js/app.js"></script>
+  <script>
+    (function () {
+      var btn = document.getElementById('landing-theme-toggle');
+      if (btn) {
+        btn.addEventListener('click', function () {
+          document.documentElement.classList.toggle('dark');
+          localStorage.setItem('ecowaste_theme', document.documentElement.classList.contains('dark') ? 'dark' : 'light');
+        });
+      }
+      if (localStorage.getItem('ecowaste_theme') === 'dark') {
+        document.documentElement.classList.add('dark');
+      }
+    })();
+  </script>
+</body>
+</html>

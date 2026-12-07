@@ -1,0 +1,118 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Request details · EcoWaste</title>
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="">
+  <link rel="stylesheet" href="/css/styles.css">
+</head>
+<body>
+  <header class="site-header" id="header"></header>
+
+  <main class="container section">
+    <p class="hint"><a href="/household/">← Back to my requests</a></p>
+    <div id="alert"></div>
+    <div id="content"></div>
+  </main>
+
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
+  <script src="/js/app.js"></script>
+  <script src="/js/location-picker.js"></script>
+  <script>
+    (async function () {
+      var EW = window.EcoWaste;
+      var EWL = window.EcoWasteLocation;
+      var user = await EW.requireUser(['household']);
+      EW.renderHeader(document.getElementById('header'), user);
+
+      var id = new URLSearchParams(window.location.search).get('id');
+      var content = document.getElementById('content');
+      var result = await EW.api('/pickup-requests/' + encodeURIComponent(id));
+      if (!result.ok) {
+        EW.showAlert(document.getElementById('alert'), 'error', result.message || 'Request not found.');
+        return;
+      }
+
+      var pickup = result.data;
+      var cancellable = pickup.status === 'requested' || pickup.status === 'accepted' || pickup.status === 'scheduled';
+      var hasCoords = pickup.pickup_latitude != null && pickup.pickup_longitude != null;
+      var coordsRow = hasCoords
+        ? '<dt>Exact location</dt><dd><span class="mono">' +
+            pickup.pickup_latitude.toFixed(5) + ', ' + pickup.pickup_longitude.toFixed(5) +
+            '</span> · <a href="https://www.openstreetmap.org/?mlat=' + encodeURIComponent(pickup.pickup_latitude) +
+            '&mlon=' + encodeURIComponent(pickup.pickup_longitude) +
+            '#map=17/' + encodeURIComponent(pickup.pickup_latitude) + '/' + encodeURIComponent(pickup.pickup_longitude) +
+            '" target="_blank" rel="noopener">Open on map</a>' +
+            '<div id="pickup-detail-map" class="location-map-sm" role="region" aria-label="Pickup pin map"></div>' +
+          '</dd>'
+        : '';
+
+      var scheduledBanner = pickup.scheduled_at
+        ? '<div class="alert alert-info" style="margin-top:0.75rem;"><strong>Scheduled pickup:</strong> ' +
+            EW.escapeHtml(EW.formatDateTime(pickup.scheduled_at)) + '</div>'
+        : '';
+
+      content.innerHTML =
+        '<div class="detail-layout">' +
+          '<div class="card">' +
+            '<h1 class="page-heading">' + EW.escapeHtml(pickup.waste_category.name) + '</h1>' +
+            '<p>' + EW.statusBadge(pickup.status) + '</p>' +
+            scheduledBanner +
+            '<dl class="facts">' +
+              '<dt>Pickup address</dt><dd>' + EW.escapeHtml(pickup.pickup_address) + '</dd>' +
+              coordsRow +
+              '<dt>District</dt><dd>' + EW.escapeHtml(pickup.district.name) + '</dd>' +
+              '<dt>Estimated quantity</dt><dd>' + pickup.estimated_quantity_kg + ' kg</dd>' +
+              '<dt>Actual quantity</dt><dd>' + (pickup.actual_quantity_kg ? pickup.actual_quantity_kg + ' kg' : '—') + '</dd>' +
+              '<dt>Preferred date</dt><dd>' + EW.formatDay(pickup.preferred_pickup_date) + '</dd>' +
+              '<dt>Scheduled pickup</dt><dd>' + EW.formatDateTime(pickup.scheduled_at) + '</dd>' +
+              '<dt>Collector</dt><dd>' + (pickup.collector ? EW.escapeHtml(pickup.collector.name) : 'Waiting for a collector') + '</dd>' +
+            '</dl>' +
+            (pickup.description ? '<p class="hint">' + EW.escapeHtml(pickup.description) + '</p>' : '') +
+            (cancellable ? '<button type="button" class="btn btn-danger" id="cancel">Cancel request</button>' : '') +
+          '</div>' +
+          '<div class="card">' +
+            '<h2>Status history</h2>' +
+            '<ol class="timeline">' +
+              pickup.timeline.map(function (entry) {
+                var scheduledNote = (entry.status === 'scheduled' && pickup.scheduled_at)
+                  ? ' <span class="small"><strong>For ' + EW.escapeHtml(EW.formatDateTime(pickup.scheduled_at)) + '</strong></span>'
+                  : '';
+                return '<li>' + EW.statusBadge(entry.status) + scheduledNote +
+                  ' <span class="hint">Updated ' + EW.formatDateTime(entry.created_at) + '</span></li>';
+              }).join('') +
+            '</ol>' +
+          '</div>' +
+        '</div>';
+
+      var detailMap = document.getElementById('pickup-detail-map');
+      if (detailMap && hasCoords) {
+        EWL.renderPreviewMap(detailMap, {
+          lat: pickup.pickup_latitude,
+          lng: pickup.pickup_longitude,
+          label: EW.escapeHtml(pickup.pickup_address)
+        });
+      }
+
+      var cancelButton = document.getElementById('cancel');
+      if (cancelButton) {
+        cancelButton.addEventListener('click', async function () {
+          var ok = await EW.showConfirm({
+            title: 'Cancel pickup request?',
+            message: 'This pickup request will be cancelled and removed from open collector queues.',
+            confirmLabel: 'Confirm'
+          });
+          if (!ok) return;
+          var cancelled = await EW.api('/pickup-requests/' + encodeURIComponent(id) + '/cancel', { method: 'POST' });
+          if (cancelled.ok) {
+            window.location.reload();
+          } else {
+            EW.showAlert(document.getElementById('alert'), 'error', cancelled.message || 'Could not cancel this request.');
+          }
+        });
+      }
+    })();
+  </script>
+</body>
+</html>

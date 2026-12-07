@@ -1,0 +1,447 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Municipal overview · EcoWaste</title>
+  <link rel="stylesheet" href="/css/styles.css">
+</head>
+<body>
+  <header class="site-header" id="header"></header>
+
+  <main class="container section">
+    <h1 class="page-heading">Municipal overview</h1>
+
+    <div id="alert"></div>
+    <div id="stats" class="stats"></div>
+
+    <section class="section">
+      <h2 class="section-heading">Sell collected waste</h2>
+      <p class="hint">Only waste collected in your district and not yet listed can be offered to recyclers.</p>
+      <form id="listing-form" novalidate>
+        <div class="field">
+          <label for="waste_category_id">Waste type</label>
+          <select id="waste_category_id" name="waste_category_id" required></select>
+        </div>
+        <div class="field">
+          <label for="quantity_kg">Quantity (kg)</label>
+          <input id="quantity_kg" name="quantity_kg" type="number" step="0.1" min="0.1" required>
+          <span class="hint" id="stock-hint"></span>
+        </div>
+        <div class="field">
+          <label for="price_per_kg">Price per kg (BDT)</label>
+          <input id="price_per_kg" name="price_per_kg" type="number" step="0.01" min="0.01" required>
+        </div>
+        <div class="field">
+          <label for="title">Title</label>
+          <input id="title" name="title" type="text" maxlength="120" required>
+        </div>
+        <div class="field">
+          <label for="description">Description (optional)</label>
+          <textarea id="description" name="description" rows="3" maxlength="500"></textarea>
+          <span class="hint">Household pickup photos for this waste type are automatically reused when available.</span>
+        </div>
+        <button type="submit" class="btn btn-primary">List for sale</button>
+      </form>
+    </section>
+
+    <section class="section">
+      <h2 class="section-heading">My listings</h2>
+      <div id="list"></div>
+    </section>
+
+    <section class="section">
+      <h2 class="section-heading">AI Demand Forecast</h2>
+      <div class="card">
+        <p class="hint">Predict next-month recyclable volume per category using completed district collections.</p>
+        <p>
+          <button type="button" class="btn btn-primary" id="ai-forecast-btn">
+            <progress class="ai-spinner ai-spinner--sm" id="ai-forecast-spinner" aria-hidden="true" hidden></progress>
+            <span id="ai-forecast-btn-label">Generate Next-Month Forecast</span>
+          </button>
+        </p>
+        <div id="ai-forecast-out" class="stack"></div>
+      </div>
+    </section>
+
+    <section class="section" id="payment-verifications">
+      <h2 class="section-heading">Payment Verifications</h2>
+      <p class="hint">Verify manual bKash and Nagad payments submitted by recyclers for your listings.</p>
+      <div id="verifications"></div>
+    </section>
+
+    <section class="section">
+      <h2 class="section-heading">Reports</h2>
+      <p class="hint">CSV files for your district, saved to cloud storage. Each one is listed below with its link.</p>
+      <p>
+        <button type="button" class="btn btn-secondary" data-report="pickups">Pickups report</button>
+        <button type="button" class="btn" data-report="sales">Sales report</button>
+      </p>
+      <div id="reports"></div>
+    </section>
+  </main>
+
+  <script src="/js/app.js"></script>
+  <script src="/js/fluid-pagination.js"></script>
+  <script>
+    (async function () {
+      var EW = window.EcoWaste;
+      var user = await EW.requireUser(['municipal_officer']);
+      EW.renderHeader(document.getElementById('header'), user);
+
+      var alertBox = document.getElementById('alert');
+      var form = document.getElementById('listing-form');
+      var select = document.getElementById('waste_category_id');
+      var stock = {};
+
+      function money(value) {
+        return 'BDT ' + Number(value).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+      }
+
+      async function loadOverview() {
+        var result = await EW.api('/municipal/overview');
+        if (!result.ok) return EW.showAlert(alertBox, 'error', result.message);
+        var d = result.data;
+        document.getElementById('stats').innerHTML = [
+          ['Open requests', d.open_requests],
+          ['Completed pickups', d.completed_requests],
+          ['Collected (kg)', d.collected_kg.toFixed(2)],
+          ['Active listings', d.active_listings],
+          ['Sales total', money(d.sales_total)]
+        ].map(function (item) {
+          return '<div class="card"><p class="hint">' + item[0] + '</p><p class="stat">' + EW.escapeHtml(item[1]) + '</p></div>';
+        }).join('');
+      }
+
+      async function loadStock() {
+        var result = await EW.api('/municipal/stock');
+        if (!result.ok) return;
+        stock = {};
+        select.innerHTML = '<option value="">Choose…</option>' + result.data.data.map(function (c) {
+          stock[c.id] = c.available_kg;
+          return '<option value="' + c.id + '">' + EW.escapeHtml(c.name) + ' (' + c.available_kg.toFixed(2) + ' kg available)</option>';
+        }).join('');
+        updateHint();
+      }
+
+      function updateHint() {
+        var id = select.value;
+        document.getElementById('stock-hint').textContent = id ? 'Available: ' + stock[id].toFixed(2) + ' kg' : '';
+      }
+      select.addEventListener('change', updateHint);
+
+      async function loadListings() {
+        var list = document.getElementById('list');
+        var result = await EW.api('/municipal/listings');
+        if (!result.ok) return EW.showAlert(alertBox, 'error', result.message);
+        if (result.data.data.length === 0) {
+          list.innerHTML = '<div class="empty"><p>You have not listed any waste yet.</p></div>';
+          return;
+        }
+        var allListings = result.data.data;
+        var listPager = document.getElementById('list-pagination');
+        if (!listPager) {
+          listPager = document.createElement('div');
+          listPager.id = 'list-pagination';
+          list.parentNode.insertBefore(listPager, list.nextSibling);
+        }
+        function renderListingsPage(page) {
+          var pageSize = 6;
+          var totalPages = Math.max(1, Math.ceil(allListings.length / pageSize));
+          var slice = allListings.slice((page - 1) * pageSize, page * pageSize);
+          list.innerHTML = '<div class="item-card-grid">' + slice.map(function (l) {
+            var canWithdraw = l.status === 'active';
+            var bgUrl = l.image_url || '/images/seed/plastic-waste.jpg';
+            return '<article class="item-card item-card--has-bg" style="background-image:url(\'' + EW.escapeHtml(bgUrl) + '\')">' +
+              '<div class="item-card-head">' +
+                '<h3 class="item-card-title">' + EW.escapeHtml(l.title) + '</h3>' +
+                '<span class="badge">' + EW.escapeHtml(l.status.replace('_', ' ')) + '</span>' +
+              '</div>' +
+              '<div class="item-card-meta">' +
+                '<div class="item-card-field"><span class="item-card-label">Waste</span><span>' + EW.escapeHtml(l.waste_category.name) + '</span></div>' +
+                '<div class="item-card-field"><span class="item-card-label">Quantity</span><span>' + l.quantity_kg.toFixed(2) + ' kg</span></div>' +
+                '<div class="item-card-field"><span class="item-card-label">Sold</span><span>' + l.sold_kg.toFixed(2) + ' kg</span></div>' +
+                '<div class="item-card-field"><span class="item-card-label">Price/kg</span><span>' + money(l.price_per_kg) + '</span></div>' +
+              '</div>' +
+              (canWithdraw ? '<div class="item-card-actions"><button type="button" class="btn btn-secondary" data-withdraw="' + l.id + '">Withdraw</button></div>' : '') +
+            '</article>';
+          }).join('') + '</div>';
+          if (window.EcoWasteFluidPagination) {
+            window.EcoWasteFluidPagination.mount(listPager, {
+              currentPage: page,
+              totalPages: totalPages,
+              totalItems: allListings.length,
+              pageSize: pageSize,
+              onPageChange: renderListingsPage,
+              scrollTarget: list
+            });
+          }
+        }
+        renderListingsPage(1);
+      }
+
+      document.getElementById('list').addEventListener('click', async function (event) {
+        var button = event.target.closest('[data-withdraw]');
+        if (!button) return;
+        var result = await EW.api('/municipal/listings/' + button.dataset.withdraw + '/withdraw', { method: 'POST' });
+        EW.showAlert(alertBox, result.ok ? 'success' : 'error', result.ok ? result.data.message : result.message);
+        await Promise.all([loadListings(), loadStock(), loadOverview()]);
+      });
+
+      function resolveUploadType(file) {
+        var t = String(file.type || '').toLowerCase().split(';')[0].trim();
+        if (t === 'image/jpg') return 'image/jpeg';
+        if (t === 'image/jpeg' || t === 'image/png' || t === 'image/webp') return t;
+        var name = String(file.name || '').toLowerCase();
+        if (name.endsWith('.png')) return 'image/png';
+        if (name.endsWith('.webp')) return 'image/webp';
+        if (name.endsWith('.jpg') || name.endsWith('.jpeg')) return 'image/jpeg';
+        return '';
+      }
+
+      // Shrinks oversized photos (e.g. >3.5 MB camera shots) so serverless upload limits are never hit.
+      function prepareUploadBlob(file, mimeType) {
+        if (file.size <= 3.5 * 1024 * 1024) {
+          return Promise.resolve({ blob: file, type: mimeType });
+        }
+        return new Promise(function (resolve) {
+          var objectUrl = URL.createObjectURL(file);
+          var img = new Image();
+          img.onload = function () {
+            URL.revokeObjectURL(objectUrl);
+            try {
+              var maxSide = 1600;
+              var w = img.naturalWidth || img.width;
+              var h = img.naturalHeight || img.height;
+              var scale = Math.min(1, maxSide / Math.max(w, h));
+              var canvas = document.createElement('canvas');
+              canvas.width = Math.max(1, Math.round(w * scale));
+              canvas.height = Math.max(1, Math.round(h * scale));
+              canvas.getContext('2d').drawImage(img, 0, 0, canvas.width, canvas.height);
+              canvas.toBlob(function (b) {
+                resolve(b ? { blob: b, type: 'image/jpeg' } : { blob: file, type: mimeType });
+              }, 'image/jpeg', 0.85);
+            } catch (err) {
+              resolve({ blob: file, type: mimeType });
+            }
+          };
+          img.onerror = function () {
+            URL.revokeObjectURL(objectUrl);
+            resolve({ blob: file, type: mimeType });
+          };
+          img.src = objectUrl;
+        });
+      }
+
+      // Sends the chosen photo as raw bytes; the server checks its type and size and returns a Blob URL.
+      async function uploadPhoto(file) {
+        var mimeType = resolveUploadType(file);
+        if (!mimeType) {
+          return { ok: false, message: 'Upload a JPEG, PNG or WebP image.', errors: { image: ['Choose a JPEG, PNG or WebP image.'] } };
+        }
+        var prepared = await prepareUploadBlob(file, mimeType);
+        if (prepared.blob.size > 5 * 1024 * 1024) {
+          return { ok: false, message: 'The image is larger than 5 MB.', errors: { image: ['Choose an image under 5 MB.'] } };
+        }
+        var response = await fetch('/api/v1/uploads/image', {
+          method: 'POST',
+          headers: { 'Content-Type': prepared.type },
+          body: prepared.blob,
+          credentials: 'same-origin'
+        });
+        var payload = await response.json().catch(function () { return {}; });
+        return { ok: response.ok, url: payload.url, message: payload.message, errors: payload.errors || {} };
+      }
+
+      async function loadReports() {
+        var box = document.getElementById('reports');
+        var result = await EW.api('/reports');
+        if (!result.ok) return EW.showAlert(alertBox, 'error', result.message);
+        if (result.data.data.length === 0) {
+          box.innerHTML = '<p class="hint">No reports yet.</p>';
+          return;
+        }
+        box.innerHTML = '<ul class="plain-list">' + result.data.data.map(function (r) {
+          return '<li><a href="' + EW.escapeHtml(r.url) + '" target="_blank" rel="noopener">' +
+            (r.kind === 'pickups' ? 'Pickups' : 'Sales') + ' report</a> · ' + r.row_count + ' rows · ' +
+            EW.formatDateTime(r.created_at) + '</li>';
+        }).join('') + '</ul>';
+      }
+
+      document.querySelectorAll('[data-report]').forEach(function (button) {
+        button.addEventListener('click', async function () {
+          button.disabled = true;
+          var result = await EW.api('/reports', { method: 'POST', body: { kind: button.dataset.report } });
+          button.disabled = false;
+          if (!result.ok) return EW.showAlert(alertBox, 'error', result.message);
+          EW.showAlert(alertBox, 'success', 'Report ready. Open it from the list below.');
+          await loadReports();
+        });
+      });
+
+      form.addEventListener('submit', async function (event) {
+        event.preventDefault();
+        var submitBtn = form.querySelector('button[type="submit"]');
+        if (submitBtn && submitBtn.disabled) return;
+        if (submitBtn) submitBtn.disabled = true;
+        EW.showFieldErrors(form, {});
+        try {
+          var body = {
+            waste_category_id: select.value,
+            quantity_kg: form.quantity_kg.value,
+            price_per_kg: form.price_per_kg.value,
+            title: form.title.value,
+            description: form.description.value
+          };
+          var result = await EW.api('/municipal/listings', { method: 'POST', body: body });
+          if (!result.ok) {
+            EW.showAlert(alertBox, 'error', result.message);
+            EW.showFieldErrors(form, result.errors);
+            return;
+          }
+          EW.showAlert(alertBox, 'success', 'Listed for sale. Recyclers can now see it.');
+          form.reset();
+          await Promise.all([loadListings(), loadStock(), loadOverview()]);
+        } finally {
+          if (submitBtn) submitBtn.disabled = false;
+        }
+      });
+
+      var forecastBtn = document.getElementById('ai-forecast-btn');
+      var forecastSpinner = document.getElementById('ai-forecast-spinner');
+      var forecastLabel = document.getElementById('ai-forecast-btn-label');
+      var hasForecast = false;
+
+      forecastBtn.addEventListener('click', async function () {
+        if (forecastBtn.disabled) return;
+        var out = document.getElementById('ai-forecast-out');
+        forecastBtn.disabled = true;
+        forecastBtn.setAttribute('aria-busy', 'true');
+        forecastSpinner.hidden = false;
+        forecastLabel.textContent = 'Generating…';
+        out.setAttribute('aria-live', 'off');
+        out.innerHTML =
+          '<div class="ai-status-row is-loading">' +
+            '<progress class="ai-spinner ai-spinner--sm" aria-label="Generating AI demand forecast"></progress>' +
+            '<span class="hint">Generating forecast with Gemini AI…</span>' +
+          '</div>';
+        try {
+          var res = await EW.api('/ai/forecast');
+          out.setAttribute('aria-live', 'polite');
+          if (!res.ok) {
+            out.innerHTML =
+              '<div class="ai-status-row is-error"><span class="hint">' +
+                EW.escapeHtml(res.message || 'Could not generate forecast.') +
+              '</span></div>';
+            return;
+          }
+          var d = res.data.data || res.data;
+          if (!d.forecast || d.forecast.length === 0) {
+            out.innerHTML =
+              '<div class="ai-status-row"><span class="hint">' +
+                EW.escapeHtml(d.note || 'No forecast available.') +
+              '</span></div>';
+            return;
+          }
+          hasForecast = true;
+          out.innerHTML = (d.summary ? '<p>' + EW.escapeHtml(d.summary) + (d.cached ? ' <span class="hint" style="display:inline;margin:0;">(cached)</span>' : '') + '</p>' : '') +
+            '<div class="table-wrap"><table><thead><tr><th>Category</th><th>Predicted (kg)</th><th>Trend</th></tr></thead><tbody>' +
+            d.forecast.map(function (f) {
+              return '<tr><td>' + EW.escapeHtml(f.category) + '</td><td>' + EW.escapeHtml(String(f.predicted_kg)) + '</td><td>' + EW.escapeHtml(f.trend || 'flat') + '</td></tr>';
+            }).join('') +
+            '</tbody></table></div>';
+        } finally {
+          forecastBtn.disabled = false;
+          forecastBtn.setAttribute('aria-busy', 'false');
+          forecastSpinner.hidden = true;
+          forecastLabel.textContent = hasForecast ? 'Regenerate Forecast' : 'Generate Next-Month Forecast';
+        }
+      });
+
+      var verificationsEl = document.getElementById('verifications');
+
+      async function loadVerifications() {
+        var result = await EW.api('/municipal/purchases');
+        if (!result.ok) {
+          verificationsEl.innerHTML = '<p class="hint">Could not load payment verifications.</p>';
+          return;
+        }
+        var rows = result.data.data;
+        if (rows.length === 0) {
+          verificationsEl.innerHTML = '<div class="empty"><p>No payment verification requests yet.</p></div>';
+          return;
+        }
+        var verifPager = document.getElementById('verif-pagination');
+        if (!verifPager) {
+          verifPager = document.createElement('div');
+          verifPager.id = 'verif-pagination';
+          verificationsEl.parentNode.insertBefore(verifPager, verificationsEl.nextSibling);
+        }
+        function renderVerifPage(page) {
+          var pageSize = 6;
+          var totalPages = Math.max(1, Math.ceil(rows.length / pageSize));
+          var slice = rows.slice((page - 1) * pageSize, page * pageSize);
+          verificationsEl.innerHTML = '<div class="item-card-grid">' + slice.map(function (tx) {
+            var methodLabel = tx.payment_method === 'nagad' ? 'Nagad' : 'bKash';
+            var statusClass = tx.status === 'confirmed' ? 'badge-confirmed' : (tx.status === 'rejected' ? 'badge-rejected' : 'badge-pending');
+            var statusLabel = tx.status ? (tx.status.charAt(0).toUpperCase() + tx.status.slice(1)) : 'Pending';
+            var actions = tx.status === 'pending'
+              ? '<div class="inline-form">' +
+                  '<button type="button" class="btn btn-primary btn-sm" data-verify-id="' + tx.id + '" data-verify-action="confirm">Confirm</button>' +
+                  '<button type="button" class="btn btn-danger btn-sm" data-verify-id="' + tx.id + '" data-verify-action="reject">Reject</button>' +
+                '</div>'
+              : '<span class="hint small">' + (tx.verified_at ? EW.formatDateTime(tx.verified_at) : '—') + '</span>';
+            var bgUrl = (tx.listing && tx.listing.image_url) || '/images/seed/plastic-waste.jpg';
+            return '<article class="item-card item-card--has-bg" style="background-image:url(\'' + EW.escapeHtml(bgUrl) + '\')">' +
+              '<div class="item-card-head">' +
+                '<h3 class="item-card-title">' + EW.escapeHtml(tx.listing.title) + '</h3>' +
+                '<span class="status-badge ' + statusClass + '">' + statusLabel + '</span>' +
+              '</div>' +
+              '<div class="item-card-meta">' +
+                '<div class="item-card-field"><span class="item-card-label">Buyer</span><span>' + EW.escapeHtml(tx.buyer.name) + '</span></div>' +
+                '<div class="item-card-field"><span class="item-card-label">Quantity</span><span>' + tx.quantity_kg.toFixed(2) + ' kg</span></div>' +
+                '<div class="item-card-field"><span class="item-card-label">Total</span><span>BDT ' + tx.total_price.toFixed(2) + '</span></div>' +
+                '<div class="item-card-field"><span class="item-card-label">Method</span><span>' + methodLabel + '</span></div>' +
+                '<div class="item-card-field"><span class="item-card-label">Transaction ID</span><span><code>' + EW.escapeHtml(tx.transaction_id || '—') + '</code></span></div>' +
+              '</div>' +
+              '<div class="item-card-actions">' + actions + '</div>' +
+            '</article>';
+          }).join('') + '</div>';
+          if (window.EcoWasteFluidPagination) {
+            window.EcoWasteFluidPagination.mount(verifPager, {
+              currentPage: page,
+              totalPages: totalPages,
+              totalItems: rows.length,
+              pageSize: pageSize,
+              onPageChange: renderVerifPage,
+              scrollTarget: verificationsEl
+            });
+          }
+        }
+        renderVerifPage(1);
+      }
+
+      verificationsEl.addEventListener('click', async function (event) {
+        var btn = event.target.closest('button[data-verify-id]');
+        if (!btn) return;
+        var id = btn.dataset.verifyId;
+        var action = btn.dataset.verifyAction;
+        btn.disabled = true;
+        var result = await EW.api('/municipal/purchases/' + id + '/verify', {
+          method: 'POST',
+          body: { action: action }
+        });
+        btn.disabled = false;
+        if (!result.ok) {
+          EW.showAlert(alertBox, 'error', result.message || 'Could not verify payment.');
+          return;
+        }
+        EW.showAlert(alertBox, 'success', action === 'confirm' ? 'Payment confirmed.' : 'Payment rejected and stock restored.');
+        await Promise.all([loadVerifications(), loadListings(), loadStock(), loadOverview()]);
+      });
+
+      await Promise.all([loadOverview(), loadStock(), loadListings(), loadVerifications(), loadReports()]);
+    })();
+  </script>
+</body>
+</html>

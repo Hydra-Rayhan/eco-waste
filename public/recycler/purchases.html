@@ -1,0 +1,78 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>My purchases · EcoWaste</title>
+  <link rel="stylesheet" href="/css/styles.css">
+</head>
+<body>
+  <header class="site-header" id="header"></header>
+
+  <main class="container section">
+    <h1 class="page-heading">My purchases</h1>
+    <div id="alert"></div>
+    <div id="list"></div>
+  </main>
+
+  <script src="/js/app.js"></script>
+  <script src="/js/fluid-pagination.js"></script>
+  <script>
+    (async function () {
+      var EW = window.EcoWaste;
+      var user = await EW.requireUser(['recycler']);
+      EW.renderHeader(document.getElementById('header'), user);
+
+      var list = document.getElementById('list');
+      var result = await EW.api('/recycler/purchases');
+      if (!result.ok) return EW.showAlert(document.getElementById('alert'), 'error', result.message);
+      if (result.data.data.length === 0) {
+        list.innerHTML = '<div class="empty"><p>You have not bought any waste yet.</p></div>';
+        return;
+      }
+      var allPurchases = result.data.data;
+      var pager = document.createElement('div');
+      list.parentNode.insertBefore(pager, list.nextSibling);
+
+      function renderPage(page) {
+        var pageSize = 6;
+        var totalPages = Math.max(1, Math.ceil(allPurchases.length / pageSize));
+        var slice = allPurchases.slice((page - 1) * pageSize, page * pageSize);
+        list.innerHTML = '<div class="item-card-grid">' + slice.map(function (p) {
+          var statusClass = p.status === 'confirmed' ? 'badge-confirmed' : (p.status === 'rejected' ? 'badge-rejected' : 'badge-pending');
+          var statusLabel = p.status ? (p.status.charAt(0).toUpperCase() + p.status.slice(1)) : 'Pending';
+          var methodLabel = p.payment_method === 'nagad' ? 'Nagad' : 'bKash';
+          return '<article class="item-card">' +
+            '<div class="item-card-head">' +
+              '<h3 class="item-card-title">' + EW.escapeHtml(p.listing.title) + '</h3>' +
+              '<span class="status-badge ' + statusClass + '">' + statusLabel + '</span>' +
+            '</div>' +
+            '<div class="item-card-meta">' +
+              '<div class="item-card-field"><span class="item-card-label">Date</span><span>' + EW.formatDateTime(p.created_at) + '</span></div>' +
+              '<div class="item-card-field"><span class="item-card-label">Waste</span><span>' + EW.escapeHtml(p.waste_category.name) + '</span></div>' +
+              '<div class="item-card-field"><span class="item-card-label">Seller</span><span>' + EW.escapeHtml(p.seller.name) + '</span></div>' +
+              '<div class="item-card-field"><span class="item-card-label">Quantity</span><span>' + p.quantity_kg.toFixed(2) + ' kg</span></div>' +
+              '<div class="item-card-field"><span class="item-card-label">Price/kg</span><span>BDT ' + p.price_per_kg.toFixed(2) + '</span></div>' +
+              '<div class="item-card-field"><span class="item-card-label">Total</span><span>BDT ' + p.total_price.toFixed(2) + '</span></div>' +
+              '<div class="item-card-field"><span class="item-card-label">Payment</span><span>' + methodLabel + '</span></div>' +
+              '<div class="item-card-field"><span class="item-card-label">Transaction ID</span><span><code>' + EW.escapeHtml(p.transaction_id || '—') + '</code></span></div>' +
+            '</div>' +
+          '</article>';
+        }).join('') + '</div>';
+
+        if (window.EcoWasteFluidPagination) {
+          window.EcoWasteFluidPagination.mount(pager, {
+            currentPage: page,
+            totalPages: totalPages,
+            totalItems: allPurchases.length,
+            pageSize: pageSize,
+            onPageChange: renderPage,
+            scrollTarget: list
+          });
+        }
+      }
+      renderPage(1);
+    })();
+  </script>
+</body>
+</html>

@@ -1,0 +1,106 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>All requests · EcoWaste</title>
+  <link rel="stylesheet" href="/css/styles.css">
+</head>
+<body>
+  <header class="site-header" id="header"></header>
+
+  <main class="container section">
+    <h1 class="page-heading">All pickup requests</h1>
+    <div id="alert"></div>
+
+    <form id="filter-form" class="inline-form">
+      <select name="status" aria-label="Filter by status">
+        <option value="">All statuses</option>
+        <option value="requested">Requested</option>
+        <option value="accepted">Accepted</option>
+        <option value="scheduled">Pickup scheduled</option>
+        <option value="in_progress">In progress</option>
+        <option value="collected">Collected</option>
+        <option value="verified">Verified</option>
+        <option value="completed">Completed</option>
+        <option value="cancelled">Cancelled</option>
+      </select>
+      <button type="submit" class="btn btn-secondary">Filter</button>
+    </form>
+
+    <div id="list"></div>
+  </main>
+
+  <script src="/js/app.js"></script>
+  <script src="/js/fluid-pagination.js"></script>
+  <script>
+    (async function () {
+      var EW = window.EcoWaste;
+      var user = await EW.requireUser(['admin']);
+      EW.renderHeader(document.getElementById('header'), user);
+
+      var filterForm = document.getElementById('filter-form');
+      var list = document.getElementById('list');
+
+      async function load() {
+        var params = new URLSearchParams(new FormData(filterForm));
+        var result = await EW.api('/admin/pickup-requests?' + params.toString());
+        if (!result.ok) {
+          EW.showAlert(document.getElementById('alert'), 'error', result.message || 'Could not load requests.');
+          return;
+        }
+        if (result.data.length === 0) {
+          list.innerHTML = '<div class="empty"><p>No requests match this filter.</p></div>';
+          return;
+        }
+        var allRequests = result.data;
+        var pager = document.getElementById('list-pagination');
+        if (!pager) {
+          pager = document.createElement('div');
+          pager.id = 'list-pagination';
+          list.parentNode.insertBefore(pager, list.nextSibling);
+        }
+        function renderPage(page) {
+          var pageSize = 6;
+          var totalPages = Math.max(1, Math.ceil(allRequests.length / pageSize));
+          var slice = allRequests.slice((page - 1) * pageSize, page * pageSize);
+          list.innerHTML = '<div class="item-card-grid">' +
+            slice.map(function (pickup) {
+              return '<article class="item-card">' +
+                '<div class="item-card-head">' +
+                  '<h3 class="item-card-title">' + EW.escapeHtml(pickup.waste_category.name) + '</h3>' +
+                  EW.statusBadge(pickup.status) +
+                '</div>' +
+                '<div class="item-card-meta">' +
+                  '<div class="item-card-field"><span class="item-card-label">District</span><span>' + EW.escapeHtml(pickup.district.name) + '</span></div>' +
+                  '<div class="item-card-field"><span class="item-card-label">Household</span><span>' + EW.escapeHtml(pickup.household.name) + '</span></div>' +
+                  '<div class="item-card-field"><span class="item-card-label">Collector</span><span>' + (pickup.collector ? EW.escapeHtml(pickup.collector.name) : '—') + '</span></div>' +
+                  '<div class="item-card-field"><span class="item-card-label">Preferred date</span><span>' + EW.formatDay(pickup.preferred_pickup_date) + '</span></div>' +
+                '</div>' +
+              '</article>';
+            }).join('') +
+            '</div>';
+          if (window.EcoWasteFluidPagination) {
+            window.EcoWasteFluidPagination.mount(pager, {
+              currentPage: page,
+              totalPages: totalPages,
+              totalItems: allRequests.length,
+              pageSize: pageSize,
+              onPageChange: renderPage,
+              scrollTarget: list
+            });
+          }
+        }
+        renderPage(1);
+      }
+
+      filterForm.addEventListener('submit', function (event) {
+        event.preventDefault();
+        load();
+      });
+
+      await load();
+    })();
+  </script>
+</body>
+</html>

@@ -1,0 +1,412 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Submit waste · EcoWaste</title>
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="">
+  <link rel="stylesheet" href="/css/styles.css">
+</head>
+<body>
+  <header class="site-header" id="header"></header>
+
+  <main class="container-narrow section">
+    <h1 class="page-heading">Submit waste for pickup</h1>
+    <div id="alert"></div>
+
+    <div class="card">
+      <form id="request-form" class="stack" novalidate>
+        <div class="field" id="ai_field">
+          <label for="ai_photo">AI Waste Classifier <span class="hint" style="display:inline;margin:0;font-weight:400;">(optional photo)</span></label>
+          <div class="ai-upload-row">
+            <input id="ai_photo" type="file" accept="image/jpeg,image/png,image/webp" aria-describedby="ai_result">
+            <button type="button" class="btn btn-secondary" id="ai_classify_btn" disabled>
+              <progress class="ai-spinner ai-spinner--sm" id="ai_btn_spinner" aria-hidden="true" hidden></progress>
+              <span id="ai_btn_label">Analyze with AI</span>
+            </button>
+            <button type="button" class="btn btn-secondary" id="ai_clear_btn" hidden>Clear</button>
+          </div>
+          <div class="ai-preview-wrap" id="ai_preview_wrap">
+            <img id="ai_preview" class="ai-preview" alt="Selected waste photo preview">
+            <div class="ai-preview-overlay" id="ai_preview_overlay">
+              <div class="ai-scan-bar" aria-hidden="true"></div>
+              <div class="ai-overlay-pill">
+                <progress class="ai-spinner" id="ai_overlay_spinner" aria-hidden="true" hidden></progress>
+                <span id="ai_overlay_label">Analyzing with AI…</span>
+              </div>
+            </div>
+          </div>
+          <div class="ai-status-row" id="ai_status_row">
+            <progress class="ai-spinner ai-spinner--sm" id="ai_inline_spinner" aria-label="Analyzing waste photo" hidden></progress>
+            <span class="hint" id="ai_result" role="status" aria-live="polite">Upload a photo to auto-suggest the waste category.</span>
+          </div>
+        </div>
+
+        <div class="field">
+          <label for="waste_category_id">Waste type</label>
+          <select id="waste_category_id" name="waste_category_id" required>
+            <option value="">Loading categories…</option>
+          </select>
+        </div>
+
+        <div class="field">
+          <label for="pickup_address">Pickup address &amp; exact location</label>
+          <div class="location-input-row">
+            <input id="pickup_address" name="pickup_address" maxlength="255" placeholder="House, road, area (or pick on map below)" required>
+            <button type="button" class="btn btn-secondary" id="find-on-map" title="Search address on map">Find</button>
+          </div>
+          <input type="hidden" id="pickup_latitude" name="pickup_latitude">
+          <input type="hidden" id="pickup_longitude" name="pickup_longitude">
+          <div class="location-actions">
+            <button type="button" class="btn btn-secondary" id="use-my-location">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 2v3"/><path d="M12 19v3"/><path d="M2 12h3"/><path d="M19 12h3"/><circle cx="12" cy="12" r="8"/></svg>
+              Use my location
+            </button>
+            <button type="button" class="btn btn-secondary" id="use-saved-location" hidden>Use saved location</button>
+            <span class="location-coords" id="location-coords">Click map to drop exact pin</span>
+            <button type="button" class="btn btn-secondary" id="clear-pin" hidden>Clear pin</button>
+          </div>
+          <div id="location-map" class="location-map" role="region" aria-label="Pickup location map"></div>
+          <span class="hint">Your pickup is handled in your district only. Click or drag the pin for exact GPS coordinates.</span>
+        </div>
+
+        <div class="form-row">
+          <div class="field">
+            <label for="estimated_quantity_kg">Estimated quantity (kg)</label>
+            <input id="estimated_quantity_kg" name="estimated_quantity_kg" type="number" min="0.1" max="10000" step="0.1" required>
+          </div>
+          <div class="field">
+            <label for="preferred_pickup_date">Preferred pickup date</label>
+            <input id="preferred_pickup_date" name="preferred_pickup_date" type="date" required>
+          </div>
+        </div>
+
+        <div class="field">
+          <label for="description">Notes for the collector <span class="hint">(optional)</span></label>
+          <textarea id="description" name="description" rows="3" maxlength="500"></textarea>
+        </div>
+
+        <button type="submit" class="btn btn-primary btn-block">Submit request</button>
+      </form>
+    </div>
+  </main>
+
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
+  <script src="/js/app.js"></script>
+  <script src="/js/location-picker.js"></script>
+  <script>
+    (async function () {
+      var EW = window.EcoWaste;
+      var form = document.getElementById('request-form');
+      var alertBox = document.getElementById('alert');
+      var categorySelect = form.waste_category_id;
+      var dateInput = form.preferred_pickup_date;
+
+      // Dates run from tomorrow up to 30 days ahead, in Bangladesh time.
+      dateInput.min = EW.dhakaDate(1);
+      dateInput.max = EW.dhakaDate(30);
+
+      // AI Image Classification (manual trigger button + client-side resize + accessible visual loader)
+      var photoInput = document.getElementById('ai_photo');
+      var classifyBtn = document.getElementById('ai_classify_btn');
+      var clearBtn = document.getElementById('ai_clear_btn');
+      var btnSpinner = document.getElementById('ai_btn_spinner');
+      var btnLabel = document.getElementById('ai_btn_label');
+      var previewWrap = document.getElementById('ai_preview_wrap');
+      var preview = document.getElementById('ai_preview');
+      var overlaySpinner = document.getElementById('ai_overlay_spinner');
+      var overlayLabelEl = document.getElementById('ai_overlay_label');
+      var statusRow = document.getElementById('ai_status_row');
+      var inlineSpinner = document.getElementById('ai_inline_spinner');
+      var out = document.getElementById('ai_result');
+
+      var selectedFile = null;
+      var previewObjectUrl = null;
+      var activeController = null;
+      var requestSeq = 0;
+      var highlightTimer = null;
+
+      function cancelActiveClassification() {
+        requestSeq += 1;
+        if (activeController) {
+          activeController.abort();
+          activeController = null;
+        }
+      }
+
+      function revokePreviewUrl() {
+        if (previewObjectUrl) {
+          URL.revokeObjectURL(previewObjectUrl);
+          previewObjectUrl = null;
+        }
+      }
+
+      function setAiState(mode, message, overlayLabel) {
+        var loading = mode === 'loading';
+        previewWrap.classList.toggle('is-loading', loading);
+        inlineSpinner.hidden = !loading;
+        btnSpinner.hidden = !loading;
+        overlaySpinner.hidden = !loading;
+        statusRow.className = 'ai-status-row' + (mode === 'idle' ? '' : ' is-' + mode);
+        out.setAttribute('aria-live', loading ? 'off' : 'polite');
+        out.textContent = message;
+        overlayLabelEl.textContent = overlayLabel || 'Analyzing with AI…';
+        classifyBtn.disabled = !selectedFile || loading;
+        classifyBtn.setAttribute('aria-busy', loading ? 'true' : 'false');
+        btnLabel.textContent = loading ? 'Analyzing…' : (mode === 'success' ? 'Re-analyze with AI' : 'Analyze with AI');
+        clearBtn.hidden = !selectedFile;
+      }
+
+      function resetPreview() {
+        revokePreviewUrl();
+        preview.classList.remove('visible');
+        previewWrap.classList.remove('visible');
+        preview.removeAttribute('src');
+      }
+
+      function clearPhoto() {
+        cancelActiveClassification();
+        resetPreview();
+        photoInput.value = '';
+        selectedFile = null;
+        setAiState('idle', 'Upload a photo to auto-suggest the waste category.');
+      }
+
+      function highlightCategorySelect() {
+        var selectBox = categorySelect.closest('.eco-select');
+        var trigger = selectBox ? selectBox.querySelector('.eco-select-trigger') : null;
+        if (!trigger) return;
+        clearTimeout(highlightTimer);
+        trigger.classList.add('is-ai-updated');
+        highlightTimer = setTimeout(function () {
+          trigger.classList.remove('is-ai-updated');
+        }, 1800);
+      }
+
+      function resolveImageMime(file) {
+        var t = String(file.type || '').toLowerCase().split(';')[0].trim();
+        if (t === 'image/jpg') return 'image/jpeg';
+        if (t === 'image/jpeg' || t === 'image/png' || t === 'image/webp') return t;
+        var name = String(file.name || '').toLowerCase();
+        if (name.endsWith('.png')) return 'image/png';
+        if (name.endsWith('.webp')) return 'image/webp';
+        if (name.endsWith('.jpg') || name.endsWith('.jpeg')) return 'image/jpeg';
+        return '';
+      }
+
+      function readFileAsBase64(file) {
+        return new Promise(function (resolve, reject) {
+          var reader = new FileReader();
+          reader.onload = function () {
+            var parts = String(reader.result || '').split(',');
+            resolve(parts[1] || '');
+          };
+          reader.onerror = function () { reject(new Error('Could not read the selected image.')); };
+          reader.readAsDataURL(file);
+        });
+      }
+
+      function prepareImagePayload(file) {
+        var mime = resolveImageMime(file);
+        if (!mime) return Promise.reject(new Error('Upload a JPEG, PNG or WebP image.'));
+        if (file.size <= 350 * 1024) {
+          return readFileAsBase64(file).then(function (b64) {
+            return { imageBase64: b64, mimeType: mime };
+          });
+        }
+        return new Promise(function (resolve, reject) {
+          var objectUrl = URL.createObjectURL(file);
+          var img = new Image();
+          img.onload = function () {
+            URL.revokeObjectURL(objectUrl);
+            try {
+              var maxSide = 1280;
+              var w = img.naturalWidth || img.width;
+              var h = img.naturalHeight || img.height;
+              if (!w || !h) throw new Error('Invalid image dimensions');
+              var scale = Math.min(1, maxSide / Math.max(w, h));
+              var canvas = document.createElement('canvas');
+              canvas.width = Math.max(1, Math.round(w * scale));
+              canvas.height = Math.max(1, Math.round(h * scale));
+              var ctx = canvas.getContext('2d');
+              ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+              var dataUrl = canvas.toDataURL('image/jpeg', 0.82);
+              resolve({ imageBase64: dataUrl.split(',')[1] || '', mimeType: 'image/jpeg' });
+            } catch (err) {
+              readFileAsBase64(file).then(function (b64) {
+                resolve({ imageBase64: b64, mimeType: mime });
+              }, reject);
+            }
+          };
+          img.onerror = function () {
+            URL.revokeObjectURL(objectUrl);
+            readFileAsBase64(file).then(function (b64) {
+              resolve({ imageBase64: b64, mimeType: mime });
+            }, reject);
+          };
+          img.src = objectUrl;
+        });
+      }
+
+      photoInput.addEventListener('change', function (e) {
+        cancelActiveClassification();
+        var file = e.target.files && e.target.files[0];
+        if (!file) {
+          clearPhoto();
+          return;
+        }
+        if (!resolveImageMime(file)) {
+          resetPreview();
+          selectedFile = null;
+          setAiState('error', 'Upload a JPEG, PNG or WebP image.');
+          return;
+        }
+
+        selectedFile = file;
+        revokePreviewUrl();
+        try {
+          previewObjectUrl = URL.createObjectURL(file);
+          preview.src = previewObjectUrl;
+          preview.classList.add('visible');
+          previewWrap.classList.add('visible');
+        } catch (err) { /* ignore preview errors */ }
+
+        setAiState('ready', 'Photo ready. Click Analyze with AI to suggest a waste category.');
+      });
+
+      clearBtn.addEventListener('click', clearPhoto);
+
+      classifyBtn.addEventListener('click', async function () {
+        if (!selectedFile) return;
+        cancelActiveClassification();
+        var seq = requestSeq;
+        var controller = new AbortController();
+        activeController = controller;
+
+        setAiState('loading', 'Optimizing photo for AI analysis…', 'Optimizing photo…');
+        try {
+          var payload = await prepareImagePayload(selectedFile);
+          if (seq !== requestSeq) return;
+
+          setAiState('loading', 'Analyzing image with Gemini AI…', 'Analyzing with AI…');
+          var res = await EW.api('/ai/classify', {
+            method: 'POST',
+            body: payload,
+            signal: controller.signal
+          });
+          if (seq !== requestSeq || res.aborted) return;
+
+          activeController = null;
+          if (!res.ok) {
+            setAiState('error', (res.message || 'AI classification unavailable.') + ' You can select the waste type manually below.');
+            return;
+          }
+
+          var d = res.data.data || res.data;
+          var pct = Math.round((d.confidence || 0) * 100);
+          setAiState('success', 'Suggested: ' + d.category + ' (' + pct + '% confidence). ' + (d.notes || ''));
+          Array.from(categorySelect.options).forEach(function (opt) {
+            if (opt.value && d.category && opt.textContent.toLowerCase().includes(String(d.category).toLowerCase())) {
+              categorySelect.value = opt.value;
+              categorySelect.dispatchEvent(new Event('change', { bubbles: true }));
+              highlightCategorySelect();
+            }
+          });
+        } catch (err) {
+          if (seq !== requestSeq) return;
+          activeController = null;
+          setAiState('error', (err && err.message) || 'Could not process the selected photo.');
+        }
+      });
+
+      window.addEventListener('beforeunload', revokePreviewUrl);
+
+      // Exact Location Picker (Leaflet + OpenStreetMap + Browser Geolocation)
+      var EWL = window.EcoWasteLocation;
+      var addressInput = document.getElementById('pickup_address');
+      var latInput = document.getElementById('pickup_latitude');
+      var lngInput = document.getElementById('pickup_longitude');
+      var savedBtn = document.getElementById('use-saved-location');
+
+      var picker = EWL.createPicker({
+        addressInput: addressInput,
+        latInput: latInput,
+        lngInput: lngInput,
+        coordsEl: document.getElementById('location-coords'),
+        clearBtn: document.getElementById('clear-pin'),
+        mapEl: document.getElementById('location-map'),
+        findBtn: document.getElementById('find-on-map'),
+        geoBtn: document.getElementById('use-my-location')
+      });
+
+      form.addEventListener('submit', async function (event) {
+        event.preventDefault();
+        var button = form.querySelector('button[type="submit"]');
+        button.disabled = true;
+        EW.showAlert(alertBox, 'error', '');
+        EW.showFieldErrors(form, {});
+
+        var result = await EW.api('/pickup-requests', {
+          method: 'POST',
+          body: {
+            waste_category_id: Number(categorySelect.value || 0),
+            pickup_address: addressInput.value.trim(),
+            pickup_latitude: latInput.value ? Number(latInput.value) : null,
+            pickup_longitude: lngInput.value ? Number(lngInput.value) : null,
+            estimated_quantity_kg: Number(form.estimated_quantity_kg.value),
+            preferred_pickup_date: form.preferred_pickup_date.value,
+            description: form.description.value.trim() || null
+          }
+        });
+
+        if (!result.ok) {
+          EW.showFieldErrors(form, result.errors);
+          EW.showAlert(alertBox, 'error', result.message || 'Could not submit your request.');
+          button.disabled = false;
+          return;
+        }
+
+        window.location.replace('/household/detail.html?id=' + result.data.id);
+      });
+
+      var user = await EW.requireUser(['household']);
+      EW.renderHeader(document.getElementById('header'), user);
+
+      if (user.district && user.district.name) {
+        picker.setSearchContext(user.district.name);
+      }
+
+      if (user.latitude != null && user.longitude != null) {
+        picker.setCenter(user.latitude, user.longitude, 15);
+        savedBtn.hidden = false;
+        savedBtn.addEventListener('click', function () {
+          if (user.location_address && !addressInput.value.trim()) {
+            addressInput.value = user.location_address;
+            addressInput.dataset.autofilled = '1';
+          }
+          picker.setPin(user.latitude, user.longitude, { pan: true, reverse: !user.location_address });
+        });
+      } else if (user.district && user.district.id) {
+        EW.api('/locations').then(function (locRes) {
+          if (!locRes.ok) return;
+          for (var i = 0; i < locRes.data.data.length; i++) {
+            var match = locRes.data.data[i].districts.find(function (d) { return d.id === user.district.id; });
+            if (match && match.latitude != null && match.longitude != null) {
+              picker.setCenter(match.latitude, match.longitude, 13);
+              break;
+            }
+          }
+        });
+      }
+
+      var categories = await EW.api('/waste-categories');
+      if (categories.ok) {
+        categorySelect.innerHTML = '<option value="">Select a waste type</option>' +
+          categories.data.data.map(function (category) {
+            return '<option value="' + category.id + '">' + EW.escapeHtml(category.name) + '</option>';
+          }).join('');
+      }
+    })();
+  </script>
+</body>
+</html>

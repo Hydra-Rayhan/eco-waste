@@ -1,0 +1,255 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Settings · EcoWaste</title>
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="">
+  <link rel="stylesheet" href="/css/styles.css">
+</head>
+<body>
+  <header class="site-header" id="header"></header>
+
+  <main class="container-narrow section">
+    <div class="page-heading row">
+      <div>
+        <h1>Settings</h1>
+        <p class="hint">Update your contact details, district, exact location, or password.</p>
+      </div>
+      <span class="badge badge-active" id="role-badge">Account</span>
+    </div>
+
+    <div id="alert"></div>
+
+    <div class="stack">
+      <section class="card">
+        <h2 style="margin-bottom:1rem;">Profile &amp; location</h2>
+        <form id="profile-form" class="stack" novalidate>
+          <div class="field">
+            <label for="name">Full name</label>
+            <input id="name" name="name" autocomplete="name" maxlength="100" required>
+          </div>
+
+          <div class="form-row">
+            <div class="field">
+              <label for="email">Email</label>
+              <input id="email" name="email" type="email" autocomplete="email" required>
+            </div>
+            <div class="field">
+              <label for="phone">Mobile number</label>
+              <input id="phone" name="phone" type="tel" autocomplete="tel" placeholder="01712345678">
+            </div>
+          </div>
+
+          <div class="field">
+            <label for="district_id">District</label>
+            <select id="district_id" name="district_id">
+              <option value="">Select your district</option>
+            </select>
+            <span class="hint">Dropping a pin below will automatically match your nearest district.</span>
+          </div>
+
+          <div class="field">
+            <label for="location_address">Actual location / area</label>
+            <div class="location-input-row">
+              <input id="location_address" name="location_address" maxlength="255" placeholder="Road, area, neighbourhood (or pick on map)">
+              <button type="button" class="btn btn-secondary" id="find-on-map" title="Search address on map">Find</button>
+            </div>
+            <input type="hidden" id="latitude" name="latitude">
+            <input type="hidden" id="longitude" name="longitude">
+            <div class="location-actions">
+              <button type="button" class="btn btn-secondary" id="use-my-location">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 2v3"/><path d="M12 19v3"/><path d="M2 12h3"/><path d="M19 12h3"/><circle cx="12" cy="12" r="8"/></svg>
+                Use my location
+              </button>
+              <span class="location-coords" id="location-coords">Click map to drop exact pin</span>
+              <button type="button" class="btn btn-secondary" id="clear-pin" hidden>Clear pin</button>
+            </div>
+            <div id="settings-map" class="location-map" role="region" aria-label="Account location map"></div>
+          </div>
+
+          <div>
+            <button type="submit" class="btn btn-primary">Save profile</button>
+          </div>
+        </form>
+      </section>
+
+      <section class="card">
+        <h2 style="margin-bottom:1rem;">Change password</h2>
+        <div id="password-alert"></div>
+        <form id="password-form" class="stack" novalidate>
+          <div class="field">
+            <label for="current_password">Current password</label>
+            <input id="current_password" name="current_password" type="password" autocomplete="current-password" required>
+          </div>
+          <div class="form-row">
+            <div class="field">
+              <label for="password">New password</label>
+              <input id="password" name="password" type="password" autocomplete="new-password" required>
+            </div>
+            <div class="field">
+              <label for="password_confirmation">Confirm new password</label>
+              <input id="password_confirmation" name="password_confirmation" type="password" autocomplete="new-password" required>
+            </div>
+          </div>
+          <div>
+            <button type="submit" class="btn btn-secondary">Update password</button>
+          </div>
+        </form>
+      </section>
+    </div>
+  </main>
+
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
+  <script src="/js/app.js"></script>
+  <script src="/js/location-picker.js"></script>
+  <script>
+    (async function () {
+      var EW = window.EcoWaste;
+      var EWL = window.EcoWasteLocation;
+      var headerEl = document.getElementById('header');
+      var user = await EW.requireUser();
+      EW.renderHeader(headerEl, user);
+
+      var alertBox = document.getElementById('alert');
+      var passwordAlert = document.getElementById('password-alert');
+      var profileForm = document.getElementById('profile-form');
+      var passwordForm = document.getElementById('password-form');
+      var districtSelect = document.getElementById('district_id');
+      var addressInput = document.getElementById('location_address');
+      var latInput = document.getElementById('latitude');
+      var lngInput = document.getElementById('longitude');
+
+      document.getElementById('role-badge').textContent = EW.roleLabels[user.role] || user.role;
+      profileForm.name.value = user.name || '';
+      profileForm.email.value = user.email || '';
+      profileForm.phone.value = user.phone || '';
+      if (user.role !== 'admin') profileForm.phone.required = true;
+      addressInput.value = user.location_address || '';
+
+      var divisionsData = [];
+      var districtLookup = {};
+
+      var picker = EWL.createPicker({
+        addressInput: addressInput,
+        latInput: latInput,
+        lngInput: lngInput,
+        coordsEl: document.getElementById('location-coords'),
+        clearBtn: document.getElementById('clear-pin'),
+        mapEl: document.getElementById('settings-map'),
+        findBtn: document.getElementById('find-on-map'),
+        geoBtn: document.getElementById('use-my-location'),
+        initialCenter: user.latitude != null && user.longitude != null ? [user.latitude, user.longitude] : [23.8103, 90.4125],
+        initialZoom: user.latitude != null ? 15 : 12,
+        initialPin: user.latitude != null && user.longitude != null ? { latitude: user.latitude, longitude: user.longitude } : null,
+        searchContextName: user.district ? user.district.name : '',
+        onPinChange: function (pin) {
+          if (!pin || !divisionsData.length || user.role === 'admin') return;
+          var nearest = EWL.findNearestDistrict(pin.latitude, pin.longitude, divisionsData);
+          if (nearest && String(districtSelect.value) !== String(nearest.id)) {
+            districtSelect.value = String(nearest.id);
+            districtSelect.dispatchEvent(new Event('change', { bubbles: true }));
+            picker.setSearchContext(nearest.name);
+          }
+        }
+      });
+
+      districtSelect.addEventListener('change', function () {
+        var info = districtLookup[districtSelect.value];
+        if (info) {
+          picker.setSearchContext(info.name);
+          if (info.latitude != null && info.longitude != null) {
+            picker.setCenter(info.latitude, info.longitude, 12);
+          }
+        }
+      });
+
+      profileForm.addEventListener('submit', async function (event) {
+        event.preventDefault();
+        var button = profileForm.querySelector('button[type="submit"]');
+        button.disabled = true;
+        EW.showAlert(alertBox, 'error', '');
+        EW.showFieldErrors(profileForm, {});
+
+        var result = await EW.api('/auth/profile', {
+          method: 'PATCH',
+          body: {
+            name: profileForm.name.value.trim(),
+            email: profileForm.email.value.trim(),
+            phone: profileForm.phone.value.trim(),
+            district_id: districtSelect.value ? Number(districtSelect.value) : null,
+            location_address: addressInput.value.trim() || null,
+            latitude: latInput.value ? Number(latInput.value) : null,
+            longitude: lngInput.value ? Number(lngInput.value) : null
+          }
+        });
+
+        button.disabled = false;
+        if (!result.ok) {
+          EW.showFieldErrors(profileForm, result.errors);
+          EW.showAlert(alertBox, 'error', result.message || 'Could not save your settings.');
+          return;
+        }
+
+        user = result.data;
+        EW.renderHeader(headerEl, user);
+        EW.showAlert(alertBox, 'success', 'Settings saved.');
+        if (EW.showToast) EW.showToast('success', 'Profile and location updated.');
+      });
+
+      passwordForm.addEventListener('submit', async function (event) {
+        event.preventDefault();
+        var button = passwordForm.querySelector('button[type="submit"]');
+        button.disabled = true;
+        EW.showAlert(passwordAlert, 'error', '');
+        EW.showFieldErrors(passwordForm, {});
+
+        var result = await EW.api('/auth/password', {
+          method: 'PATCH',
+          body: {
+            current_password: passwordForm.current_password.value,
+            password: passwordForm.password.value,
+            password_confirmation: passwordForm.password_confirmation.value
+          }
+        });
+
+        button.disabled = false;
+        if (!result.ok) {
+          EW.showFieldErrors(passwordForm, result.errors);
+          EW.showAlert(passwordAlert, 'error', result.message || 'Could not update your password.');
+          return;
+        }
+
+        passwordForm.reset();
+        EW.showAlert(passwordAlert, 'success', 'Password updated.');
+        if (EW.showToast) EW.showToast('success', 'Password updated.');
+      });
+
+      var locResult = await EW.api('/locations');
+      if (locResult.ok) {
+        divisionsData = locResult.data.data || [];
+        if (user.role === 'admin') {
+          districtSelect.firstElementChild.textContent = 'No district (all districts)';
+        }
+        divisionsData.forEach(function (division) {
+          var group = document.createElement('optgroup');
+          group.label = division.name + ' Division';
+          division.districts.forEach(function (district) {
+            districtLookup[String(district.id)] = district;
+            var option = document.createElement('option');
+            option.value = district.id;
+            option.textContent = district.name;
+            group.appendChild(option);
+          });
+          districtSelect.appendChild(group);
+        });
+        if (user.district && user.district.id) {
+          districtSelect.value = String(user.district.id);
+          districtSelect.dispatchEvent(new Event('change', { bubbles: true }));
+        }
+      }
+      profileForm.dataset.ready = '1';
+    })();
+  </script>
+</body>
+</html>
