@@ -74,8 +74,8 @@ test.describe('AI Chatbot API & Floating Chat Head', () => {
     const mainBtn = page.locator('#chathead-main-btn');
     const panel = page.locator('#chathead-panel');
     await expect(mainBtn).toBeVisible();
-    await expect(mainBtn.locator('img.chathead-avatar-img')).toHaveAttribute('src', '/images/ecowaste-ai-avatar.jpg');
-    await expect.poll(() => mainBtn.locator('img.chathead-avatar-img').evaluate((img) => img.complete && img.naturalWidth > 0)).toBe(true);
+    await expect(mainBtn.locator('svg.chathead-avatar-img.chathead-mascot-svg')).toBeVisible();
+    await expect(page.locator('#eco-chathead-root')).toHaveAttribute('data-mascot-state', 'idle');
     await expect(panel).toBeHidden();
     expect(chatCalls).toBe(0);
 

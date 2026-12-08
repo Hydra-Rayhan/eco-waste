@@ -2061,6 +2061,174 @@ body.chathead-dragging #chathead-panel {
   border: 1px solid color-mix(in srgb, var(--on-brand) 35%, transparent);
   flex-shrink: 0;
 }
+
+/* Animated SVG Mascot (6 lifecycle states) */
+.chathead-mascot-svg {
+  background: radial-gradient(circle at 50% 45%, #146335 0%, #0d4b26 100%);
+  overflow: hidden;
+  user-select: none;
+  pointer-events: none;
+}
+.chathead-mascot-svg .mascot-visor-rect {
+  transition: stroke 0.25s ease, filter 0.25s ease;
+}
+.chathead-mascot-svg .mascot-eyes-path,
+.chathead-mascot-svg .mascot-smile-path {
+  transition: stroke 0.25s ease;
+}
+.chathead-mascot-svg .mascot-recycle-ring {
+  transform-origin: 100px 100px;
+  animation: mascotRingSpin 18s linear infinite;
+}
+.chathead-mascot-svg .mascot-robot-head {
+  transform-origin: 100px 105px;
+  animation: mascotHeadBob 3.2s ease-in-out infinite;
+}
+.chathead-mascot-svg .mascot-leaf-group {
+  transform-origin: 100px 63px;
+  animation: mascotLeafSway 3.2s ease-in-out infinite;
+}
+.chathead-mascot-svg .mascot-eyes-group {
+  transform-origin: 100px 102px;
+  animation: mascotEyeBlink 4.2s ease-in-out infinite;
+}
+.chathead-mascot-svg .mascot-smile-group {
+  transform-origin: 100px 113px;
+}
+
+/* Listening */
+#eco-chathead-root[data-mascot-state="listening"] .mascot-recycle-ring {
+  animation: mascotRingSpin 12s linear infinite;
+}
+#eco-chathead-root[data-mascot-state="listening"] .mascot-robot-head {
+  animation: mascotHeadListen 2.2s ease-in-out infinite;
+}
+#eco-chathead-root[data-mascot-state="listening"] .mascot-eyes-group {
+  animation: mascotEyeListen 2.2s ease-in-out infinite;
+}
+#eco-chathead-root[data-mascot-state="listening"] .mascot-visor-rect {
+  stroke: #4ade80;
+}
+
+/* Thinking */
+#eco-chathead-root[data-mascot-state="thinking"] .mascot-recycle-ring {
+  animation: mascotRingSpin 2s linear infinite;
+}
+#eco-chathead-root[data-mascot-state="thinking"] .mascot-robot-head {
+  animation: mascotHeadThink 1.1s ease-in-out infinite;
+}
+#eco-chathead-root[data-mascot-state="thinking"] .mascot-eyes-group {
+  animation: mascotEyePulse 1s ease-in-out infinite;
+}
+#eco-chathead-root[data-mascot-state="thinking"] .mascot-leaf-group {
+  animation: mascotLeafSway 1s ease-in-out infinite;
+}
+
+/* Replying */
+#eco-chathead-root[data-mascot-state="replying"] .mascot-recycle-ring {
+  animation: mascotRingSpin 5.5s linear infinite;
+}
+#eco-chathead-root[data-mascot-state="replying"] .mascot-robot-head {
+  animation: mascotHeadBob 1.4s ease-in-out infinite;
+}
+#eco-chathead-root[data-mascot-state="replying"] .mascot-smile-group {
+  animation: mascotMouthTalk 0.42s ease-in-out infinite;
+}
+#eco-chathead-root[data-mascot-state="replying"] .mascot-visor-rect {
+  stroke: #34d399;
+  filter: drop-shadow(0 0 4px rgba(52, 211, 153, 0.55));
+}
+
+/* Happy */
+#eco-chathead-root[data-mascot-state="happy"] .mascot-recycle-ring {
+  animation: mascotRingSpin 6s linear infinite;
+}
+#eco-chathead-root[data-mascot-state="happy"] .mascot-robot-head {
+  animation: mascotHeadHappy 0.85s cubic-bezier(0.34, 1.56, 0.64, 1) infinite;
+}
+#eco-chathead-root[data-mascot-state="happy"] .mascot-leaf-group {
+  animation: mascotLeafHappy 0.85s ease-in-out infinite;
+}
+
+/* Error */
+#eco-chathead-root[data-mascot-state="error"] .mascot-recycle-ring {
+  animation: none;
+  opacity: 0.55;
+}
+#eco-chathead-root[data-mascot-state="error"] .mascot-robot-head {
+  animation: mascotHeadShake 0.65s ease-in-out infinite;
+}
+#eco-chathead-root[data-mascot-state="error"] .mascot-eyes-group {
+  animation: none;
+}
+#eco-chathead-root[data-mascot-state="error"] .mascot-visor-rect {
+  stroke: #f59e0b;
+  filter: drop-shadow(0 0 5px rgba(245, 158, 11, 0.5));
+}
+#eco-chathead-root[data-mascot-state="error"] .mascot-eyes-path,
+#eco-chathead-root[data-mascot-state="error"] .mascot-smile-path {
+  stroke: #fde68a;
+}
+#eco-chathead-root[data-mascot-state="error"] .mascot-smile-group {
+  transform: scaleY(-1);
+}
+
+@keyframes mascotRingSpin {
+  from { transform: rotate(0deg); }
+  to   { transform: rotate(360deg); }
+}
+@keyframes mascotHeadBob {
+  0%, 100% { transform: translateY(0); }
+  50%      { transform: translateY(-3px); }
+}
+@keyframes mascotHeadListen {
+  0%, 100% { transform: rotate(-4deg) translateY(-1px); }
+  50%      { transform: rotate(-2deg) translateY(-3px); }
+}
+@keyframes mascotHeadThink {
+  0%, 100% { transform: translateY(0) rotate(-1.5deg); }
+  50%      { transform: translateY(-2px) rotate(1.5deg); }
+}
+@keyframes mascotHeadHappy {
+  0%, 100% { transform: translateY(0) scale(1); }
+  45%      { transform: translateY(-6px) scale(1.04); }
+}
+@keyframes mascotHeadShake {
+  0%, 100% { transform: translateX(0); }
+  20%      { transform: translateX(-4px) rotate(-2deg); }
+  40%      { transform: translateX(4px) rotate(2deg); }
+  60%      { transform: translateX(-3px) rotate(-1deg); }
+  80%      { transform: translateX(3px) rotate(1deg); }
+}
+@keyframes mascotLeafSway {
+  0%, 100% { transform: rotate(-3deg); }
+  50%      { transform: rotate(5deg); }
+}
+@keyframes mascotLeafHappy {
+  0%, 100% { transform: rotate(-6deg) scale(1); }
+  50%      { transform: rotate(10deg) scale(1.06); }
+}
+@keyframes mascotEyeBlink {
+  0%, 44%, 50%, 100% { transform: scaleY(1); }
+  47%                { transform: scaleY(0.12); }
+}
+@keyframes mascotEyeListen {
+  0%, 100% { transform: scale(1.06); }
+  50%      { transform: scale(1.1); }
+}
+@keyframes mascotEyePulse {
+  0%, 100% { opacity: 1; transform: scale(1); }
+  50%      { opacity: 0.45; transform: scale(0.94); }
+}
+@keyframes mascotMouthTalk {
+  0%, 100% { transform: scaleY(0.7) scaleX(0.95); }
+  50%      { transform: scaleY(1.45) scaleX(1.1); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .chathead-mascot-svg * {
+    animation: none !important;
+  }
+}
 .chathead-num {
   position: absolute;
   bottom: 2px;

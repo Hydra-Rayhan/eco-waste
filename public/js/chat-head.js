@@ -176,10 +176,71 @@
       .replace(/\n/g, '<br>');
   }
 
-  var AVATAR_URL = '/images/ecowaste-ai-avatar.jpg';
+  var mascotUidCounter = 0;
 
   function avatarImgHtml(className) {
-    return '<img class="' + className + '" src="' + AVATAR_URL + '" alt="" draggable="false">';
+    var uid = 'ewm-' + (++mascotUidCounter);
+    return (
+      '<svg class="' + className + ' chathead-mascot-svg" viewBox="0 0 200 200" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">' +
+        '<defs>' +
+          '<linearGradient id="headGrad-' + uid + '" x1="0" y1="0" x2="0" y2="1">' +
+            '<stop offset="0%" stop-color="#f4fff8"/>' +
+            '<stop offset="65%" stop-color="#d2fae2"/>' +
+            '<stop offset="100%" stop-color="#86efac"/>' +
+          '</linearGradient>' +
+          '<linearGradient id="visorGrad-' + uid + '" x1="0" y1="0" x2="0" y2="1">' +
+            '<stop offset="0%" stop-color="#113c29"/>' +
+            '<stop offset="100%" stop-color="#061c12"/>' +
+          '</linearGradient>' +
+          '<linearGradient id="leafGrad-' + uid + '" x1="0" y1="1" x2="1" y2="0">' +
+            '<stop offset="0%" stop-color="#15803d"/>' +
+            '<stop offset="55%" stop-color="#22c55e"/>' +
+            '<stop offset="100%" stop-color="#86efac"/>' +
+          '</linearGradient>' +
+          '<linearGradient id="earGrad-' + uid + '" x1="0" y1="0" x2="0" y2="1">' +
+            '<stop offset="0%" stop-color="#bbf7d0"/>' +
+            '<stop offset="50%" stop-color="#22c55e"/>' +
+            '<stop offset="100%" stop-color="#15803d"/>' +
+          '</linearGradient>' +
+          '<filter id="glow-' + uid + '" x="-35%" y="-35%" width="170%" height="170%">' +
+            '<feGaussianBlur stdDeviation="2.6" result="blur"/>' +
+            '<feMerge><feMergeNode in="blur"/><feMergeNode in="SourceGraphic"/></feMerge>' +
+          '</filter>' +
+        '</defs>' +
+        '<g class="mascot-recycle-ring">' +
+          '<path d="M 92 162 A 62 62 0 0 1 86 40" fill="none" stroke="#16a34a" stroke-width="11" stroke-linecap="round"/>' +
+          '<path d="M 92 162 A 62 62 0 0 1 86 40" fill="none" stroke="#dcfce7" stroke-width="5.5" stroke-linecap="round"/>' +
+          '<polygon points="81,28 100,40 83,52" fill="#dcfce7"/>' +
+          '<path d="M 129 45 A 62 62 0 0 1 106 162" fill="none" stroke="#16a34a" stroke-width="11" stroke-linecap="round"/>' +
+          '<path d="M 129 45 A 62 62 0 0 1 106 162" fill="none" stroke="#dcfce7" stroke-width="5.5" stroke-linecap="round"/>' +
+          '<polygon points="109,150 91,162 109,174" fill="#dcfce7"/>' +
+        '</g>' +
+        '<g class="mascot-robot-head">' +
+          '<g class="mascot-leaf-group">' +
+            '<path d="M 98 67 C 96 46, 108 32, 130 29 C 127 52, 114 64, 98 67 Z" fill="url(#leafGrad-' + uid + ')" stroke="#dcfce7" stroke-width="1.4" stroke-linejoin="round"/>' +
+            '<path d="M 98 67 C 103 53, 113 42, 126 33" fill="none" stroke="#0d4b26" stroke-width="2.2" stroke-linecap="round"/>' +
+            '<path d="M 105 56 L 103 45 M 112 48 L 111 39 M 108 53 L 118 52" fill="none" stroke="#dcfce7" stroke-width="1.3" stroke-linecap="round" opacity="0.85"/>' +
+          '</g>' +
+          '<rect x="49" y="88" width="10" height="28" rx="5" fill="url(#earGrad-' + uid + ')"/>' +
+          '<rect x="141" y="88" width="10" height="28" rx="5" fill="url(#earGrad-' + uid + ')"/>' +
+          '<circle cx="100" cy="102" r="44" fill="url(#headGrad-' + uid + ')"/>' +
+          '<path d="M 86 59 Q 100 71 114 59" fill="#0d4b26"/>' +
+          '<path d="M 76 64 Q 80 76 82 82" fill="none" stroke="#16a34a" stroke-width="2.2" stroke-linecap="round" opacity="0.7"/>' +
+          '<path d="M 124 64 Q 120 76 118 82" fill="none" stroke="#16a34a" stroke-width="2.2" stroke-linecap="round" opacity="0.7"/>' +
+          '<path d="M 82 124 Q 84 134 86 143" fill="none" stroke="#16a34a" stroke-width="2.2" stroke-linecap="round" opacity="0.7"/>' +
+          '<path d="M 118 124 Q 116 134 114 143" fill="none" stroke="#16a34a" stroke-width="2.2" stroke-linecap="round" opacity="0.7"/>' +
+          '<rect class="mascot-visor-rect" x="64" y="81" width="72" height="44" rx="20" fill="url(#visorGrad-' + uid + ')" stroke="#14532d" stroke-width="2.5"/>' +
+          '<path d="M 80 84 L 118 84 Q 130 84 132 95 L 104 95 Q 92 95 80 84 Z" fill="#ffffff" opacity="0.07"/>' +
+          '<g class="mascot-eyes-group" filter="url(#glow-' + uid + ')">' +
+            '<path class="mascot-eyes-path" d="M 77 104 Q 84 94 91 104" fill="none" stroke="#d1fae5" stroke-width="4.2" stroke-linecap="round"/>' +
+            '<path class="mascot-eyes-path" d="M 109 104 Q 116 94 123 104" fill="none" stroke="#d1fae5" stroke-width="4.2" stroke-linecap="round"/>' +
+          '</g>' +
+          '<g class="mascot-smile-group">' +
+            '<path class="mascot-smile-path" d="M 95 111 Q 100 117 105 111" fill="none" stroke="#a7f3d0" stroke-width="3.2" stroke-linecap="round" filter="url(#glow-' + uid + ')"/>' +
+          '</g>' +
+        '</g>' +
+      '</svg>'
+    );
   }
 
   var mountedInstance = null;
@@ -239,6 +300,27 @@
 
     var root = document.createElement('div');
     root.id = 'eco-chathead-root';
+    root.dataset.mascotState = 'idle';
+
+    var mascotTimer = null;
+    function setMascotState(nextState, autoResetMs, followUpState) {
+      if (mascotTimer) {
+        clearTimeout(mascotTimer);
+        mascotTimer = null;
+      }
+      root.dataset.mascotState = nextState;
+      if (autoResetMs && autoResetMs > 0) {
+        mascotTimer = setTimeout(function () {
+          mascotTimer = null;
+          if (state.sending) return;
+          if (followUpState) {
+            setMascotState(followUpState, 1600);
+          } else {
+            root.dataset.mascotState = (document.activeElement === inputEl) ? 'listening' : 'idle';
+          }
+        }, autoResetMs);
+      }
+    }
     root.innerHTML =
       '<div id="chathead-veil" hidden></div>' +
       '<div id="chathead-del" aria-hidden="true">' +
@@ -744,6 +826,7 @@
       inputEl.value = '';
       inputEl.style.height = '';
       state.sending = true;
+      setMascotState('thinking');
       sendBtn.disabled = true;
       sendBtn.setAttribute('aria-busy', 'true');
       messagesEl.setAttribute('aria-live', 'off');
@@ -763,6 +846,7 @@
             role: 'error',
             text: res.message || 'AI assistant is currently unavailable.'
           });
+          setMascotState('error', 2600);
         } else {
           var payload = res.data && (res.data.data || res.data);
           if (payload && payload.thread_id) {
@@ -770,6 +854,7 @@
           }
           var reply = (payload && payload.reply) || 'I could not generate a reply.';
           thread.messages.push({ role: 'assistant', text: reply });
+          setMascotState('replying', 900, 'happy');
         }
 
         if (!state.expanded || state.activeId !== thread.id) {
@@ -904,6 +989,16 @@
     formEl.addEventListener('submit', function (ev) {
       ev.preventDefault();
       sendMessage(inputEl.value);
+    });
+
+    inputEl.addEventListener('focus', function () {
+      if (!state.sending) setMascotState('listening');
+    });
+
+    inputEl.addEventListener('blur', function () {
+      if (!state.sending && root.dataset.mascotState === 'listening') {
+        setMascotState('idle');
+      }
     });
 
     inputEl.addEventListener('keydown', function (ev) {
