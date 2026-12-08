@@ -380,9 +380,9 @@ label {
   color: var(--danger);
 }
 
-input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="file"]):not([type="submit"]):not([type="button"]),
-select,
-textarea {
+:where(input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="file"]):not([type="submit"]):not([type="button"])),
+:where(select),
+:where(textarea) {
   width: 100%;
   padding: 0.55rem 0.75rem;
   border: 1px solid var(--line);

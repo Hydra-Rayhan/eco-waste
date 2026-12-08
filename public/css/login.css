@@ -455,10 +455,10 @@ html.dark .ew-auth-workspace {
   justify-content: center;
 }
 
-.ew-auth-page input.ew-auth-input {
+.ew-auth-page .ew-auth-input-wrap input.ew-auth-input {
   width: 100%;
   min-height: 44px;
-  padding: 0.625rem 0.875rem 0.625rem 40px;
+  padding: 0.625rem 0.875rem 0.625rem 42px;
   border-radius: 10px;
   border: 1px solid var(--ew-auth-line);
   background: var(--ew-auth-inset);
@@ -469,7 +469,7 @@ html.dark .ew-auth-workspace {
   transition: border-color 0.16s ease, background-color 0.16s ease;
 }
 
-.ew-auth-page input.ew-auth-input.has-trailing {
+.ew-auth-page .ew-auth-input-wrap input.ew-auth-input.has-trailing {
   padding-right: 46px;
 }
 
