@@ -169,10 +169,49 @@
     }
   }
 
+  var ROUTE_LABELS = {
+    '/household/': 'Household Dashboard',
+    '/household/index.html': 'Household Dashboard',
+    '/household/new.html': 'New Waste Request',
+    '/household/detail.html': 'Request Details',
+    '/household/feedback.html': 'Feedback',
+    '/collector/': 'Collector Dashboard',
+    '/collector/index.html': 'Collector Dashboard',
+    '/collector/detail.html': 'Pickup Details',
+    '/municipal/': 'Municipal Dashboard',
+    '/municipal/index.html': 'Municipal Dashboard',
+    '/municipal/feedback.html': 'Municipal Feedback',
+    '/recycler/': 'Recycler Marketplace',
+    '/recycler/index.html': 'Recycler Marketplace',
+    '/recycler/purchases.html': 'My Purchases',
+    '/admin/': 'Admin Dashboard',
+    '/admin/index.html': 'Admin Dashboard',
+    '/admin/users.html': 'User Management',
+    '/admin/categories.html': 'Waste Categories',
+    '/admin/requests.html': 'All Requests',
+    '/inbox.html': 'Inbox',
+    '/settings.html': 'Settings',
+    '/dashboard.html': 'Dashboard',
+    '/login.html': 'Sign In',
+    '/register.html': 'Create Account'
+  };
+
+  function friendlyRouteLabel(href) {
+    var clean = String(href || '').split(/[?#]/)[0];
+    if (ROUTE_LABELS[clean]) return ROUTE_LABELS[clean];
+    var parts = clean.replace(/\.html$/i, '').replace(/^\/+|\/+$/g, '').split('/').filter(Boolean);
+    if (!parts.length) return 'Home';
+    return parts.map(function (p) {
+      return p.replace(/[-_]+/g, ' ').replace(/\b\w/g, function (c) { return c.toUpperCase(); });
+    }).join(' ');
+  }
+
   function formatReplyHtml(EW, text) {
     var escaped = EW.escapeHtml(text || '');
     return escaped
-      .replace(/`(\/[A-Za-z0-9_./?#=&%-]*)`/g, '<a class="chathead-link" href="$1">$1</a>')
+      .replace(/`(\/[A-Za-z0-9_./?#=&%-]*)`/g, function (_, href) {
+        return '<a class="chathead-link" href="' + href + '">' + EW.escapeHtml(friendlyRouteLabel(href)) + '</a>';
+      })
       .replace(/`([^`]+)`/g, '<code class="chathead-code">$1</code>')
       .replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>')
       .replace(/\n/g, '<br>');
