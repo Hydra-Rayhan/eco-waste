@@ -172,6 +172,8 @@
   function formatReplyHtml(EW, text) {
     var escaped = EW.escapeHtml(text || '');
     return escaped
+      .replace(/`(\/[A-Za-z0-9_./?#=&%-]*)`/g, '<a class="chathead-link" href="$1">$1</a>')
+      .replace(/`([^`]+)`/g, '<code class="chathead-code">$1</code>')
       .replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>')
       .replace(/\n/g, '<br>');
   }

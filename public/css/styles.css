@@ -2229,6 +2229,22 @@ body.chathead-dragging #chathead-panel {
   0%, 100% { transform: scaleY(0.7) scaleX(0.95); }
   50%      { transform: scaleY(1.45) scaleX(1.1); }
 }
+.chathead-link {
+  color: var(--brand);
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+.chathead-link:hover {
+  opacity: 0.85;
+}
+.chathead-code {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 0.85em;
+  padding: 0.1em 0.35em;
+  border-radius: 4px;
+  background: color-mix(in srgb, var(--ink) 8%, transparent);
+}
 .chathead-num {
   position: absolute;
   bottom: 2px;
