@@ -739,7 +739,7 @@ tbody tr + tr td {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  *,
+  *:not(.chathead-mascot-svg):not(.chathead-mascot-svg *),
   *::before,
   *::after {
     transition-duration: 0.01ms !important;
@@ -2077,22 +2077,27 @@ body.chathead-dragging #chathead-panel {
   transition: stroke 0.25s ease;
 }
 .chathead-mascot-svg .mascot-recycle-ring {
+  transform-box: view-box;
   transform-origin: 100px 100px;
   animation: mascotRingSpin 18s linear infinite;
 }
 .chathead-mascot-svg .mascot-robot-head {
+  transform-box: view-box;
   transform-origin: 100px 105px;
   animation: mascotHeadBob 3.2s ease-in-out infinite;
 }
 .chathead-mascot-svg .mascot-leaf-group {
+  transform-box: view-box;
   transform-origin: 100px 63px;
   animation: mascotLeafSway 3.2s ease-in-out infinite;
 }
 .chathead-mascot-svg .mascot-eyes-group {
+  transform-box: view-box;
   transform-origin: 100px 102px;
   animation: mascotEyeBlink 4.2s ease-in-out infinite;
 }
 .chathead-mascot-svg .mascot-smile-group {
+  transform-box: view-box;
   transform-origin: 100px 113px;
 }
 
@@ -2223,11 +2228,6 @@ body.chathead-dragging #chathead-panel {
 @keyframes mascotMouthTalk {
   0%, 100% { transform: scaleY(0.7) scaleX(0.95); }
   50%      { transform: scaleY(1.45) scaleX(1.1); }
-}
-@media (prefers-reduced-motion: reduce) {
-  .chathead-mascot-svg * {
-    animation: none !important;
-  }
 }
 .chathead-num {
   position: absolute;
