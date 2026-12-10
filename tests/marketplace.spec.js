@@ -21,21 +21,34 @@ async function assignRole(adminContext, userId, role, districtId) {
   expect(response.status(), await response.text()).toBe(200);
 }
 
-/** Runs one pickup through to completed, collecting the given weight. */
-async function completePickup(collectorContext, pickupId, kg) {
+/** Runs one pickup through to completed via collector batch + officer intake verify & payout. */
+async function completePickup(collectorContext, officerContext, pickupId, kg) {
   const base = `/api/v1/pickup-requests/${pickupId}`;
   const steps = [
     ['accept', undefined],
     ['schedule', { scheduled_at: `${dhakaDate(1)} 10:00` }],
     ['start', undefined],
     ['collection', { actual_quantity_kg: kg }],
-    ['verify', undefined],
-    ['complete', undefined],
   ];
   for (const [step, body] of steps) {
     const response = await collectorContext.request.post(`${base}/${step}`, { data: body });
     expect(response.status(), `${step}: ${await response.text()}`).toBe(200);
   }
+  const batchRes = await collectorContext.request.post('/api/v1/collector/deliveries', {
+    data: { pickup_ids: [pickupId] },
+  });
+  expect(batchRes.status(), await batchRes.text()).toBe(201);
+  const batch = await batchRes.json();
+
+  const verifyRes = await officerContext.request.post(`/api/v1/municipal/deliveries/${batch.id}/verify`, {
+    data: { intake_kg: kg },
+  });
+  expect(verifyRes.status(), await verifyRes.text()).toBe(200);
+
+  const payRes = await officerContext.request.post(`/api/v1/municipal/deliveries/${batch.id}/payout`, {
+    data: { payment_method: 'bkash', transaction_id: `PAY${uniqueId()}` },
+  });
+  expect(payRes.status(), await payRes.text()).toBe(201);
 }
 
 // One admin login only (the sign-in limit is 5 per minute). Other accounts reuse their registration session.
@@ -79,7 +92,7 @@ describeMarket('municipal officer and recycler marketplace', () => {
 
     const collectorContext = await openContext(browser);
     await registerUser(collectorContext, { role: 'collector', name: 'Collector Test', district: districtName });
-    await completePickup(collectorContext, pickup.id, kg);
+    await completePickup(collectorContext, officerContext, pickup.id, kg);
     await collectorContext.close();
   });
 

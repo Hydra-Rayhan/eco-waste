@@ -255,6 +255,12 @@
               '<input id="buy-qty" name="quantity_kg" type="number" step="0.1" min="0.1" required>' +
             '</div>' +
             '<p class="modal-total">Total: <strong id="buy-total">BDT 0.00</strong></p>' +
+            '<div class="field" id="buy-credit-wrap" hidden>' +
+              '<label style="display:flex;align-items:center;gap:0.5rem;">' +
+                '<input type="checkbox" id="buy-use-credits"> ' +
+                '<span id="buy-credit-label">Apply reimbursed eco-credits</span>' +
+              '</label>' +
+            '</div>' +
             '<div class="modal-actions">' +
               '<button type="button" class="btn" id="buy-cancel-1">Cancel</button>' +
               '<button type="button" class="btn btn-primary" id="buy-next">Next</button>' +
@@ -293,14 +299,30 @@
       var payMethodNameEl = document.getElementById('buy-pay-method-name');
       var txInput = document.getElementById('buy-tx-id');
       var submitBtn = document.getElementById('buy-submit');
+      var creditWrap = document.getElementById('buy-credit-wrap');
+      var creditCheckbox = document.getElementById('buy-use-credits');
+      var creditLabel = document.getElementById('buy-credit-label');
+      var recyclerCredits = 0;
+
+      EW.api('/shop/credits').then(function (res) {
+        if (res.ok && res.data.balance > 0) {
+          recyclerCredits = res.data.balance;
+          creditWrap.hidden = false;
+          creditLabel.textContent = 'Apply reimbursed eco-credits (BDT ' + recyclerCredits.toFixed(2) + ' available)';
+        }
+      });
 
       function updateBuyTotal() {
         if (!activeListing) return;
         var qty = Number(qtyInput.value) || 0;
         var total = Math.round(qty * activeListing.price_per_kg * 100) / 100;
-        totalEl.textContent = money(total);
-        payAmountEl.textContent = money(total);
+        var offset = creditCheckbox && creditCheckbox.checked ? Math.min(recyclerCredits, total) : 0;
+        var cash = Math.max(0, Math.round((total - offset) * 100) / 100);
+        totalEl.textContent = offset > 0 ? money(cash) + ' (after BDT ' + offset.toFixed(2) + ' credit offset)' : money(total);
+        payAmountEl.textContent = money(cash);
       }
+
+      if (creditCheckbox) creditCheckbox.addEventListener('change', updateBuyTotal);
 
       function closeModal() {
         modal.hidden = true;
@@ -378,7 +400,8 @@
           body: {
             quantity_kg: Number(qtyInput.value),
             payment_method: paymentMethod,
-            transaction_id: txId
+            transaction_id: txId,
+            use_credits: Boolean(creditCheckbox && creditCheckbox.checked)
           }
         });
         submitBtn.disabled = false;

@@ -39,7 +39,13 @@
         <div class="field">
           <label for="description">Description (optional)</label>
           <textarea id="description" name="description" rows="3" maxlength="500"></textarea>
-          <span class="hint">Household pickup photos for this waste type are automatically reused when available.</span>
+        </div>
+        <div class="field">
+          <label for="listing_photo">Listing photo (optional)</label>
+          <input id="listing_photo" type="file" accept="image/jpeg,image/png,image/webp">
+          <input id="image_url" name="image_url" type="hidden">
+          <div id="category-photo-picker" class="stack" style="margin-top:0.5rem;"></div>
+          <span class="hint">Pick a verified household pickup photo for this category, or upload your own photo.</span>
         </div>
         <button type="submit" class="btn btn-primary">List for sale</button>
       </form>
@@ -76,6 +82,7 @@
       <p>
         <button type="button" class="btn btn-secondary" data-report="pickups">Pickups report</button>
         <button type="button" class="btn" data-report="sales">Sales report</button>
+        <button type="button" class="btn btn-secondary" data-report="payouts">Payouts report</button>
       </p>
       <div id="reports"></div>
     </section>
@@ -107,7 +114,9 @@
           ['Completed pickups', d.completed_requests],
           ['Collected (kg)', d.collected_kg.toFixed(2)],
           ['Active listings', d.active_listings],
-          ['Sales total', money(d.sales_total)]
+          ['Sales total', money(d.sales_total)],
+          ['Collector payouts', money(d.payouts_total || 0)],
+          ['Net margin', money(d.net_margin != null ? d.net_margin : d.sales_total)]
         ].map(function (item) {
           return '<div class="card"><p class="hint">' + item[0] + '</p><p class="stat">' + EW.escapeHtml(item[1]) + '</p></div>';
         }).join('');
@@ -124,9 +133,45 @@
         updateHint();
       }
 
+      var photoPicker = document.getElementById('category-photo-picker');
+      var hiddenImageUrl = document.getElementById('image_url');
+      var listingPhotoInput = document.getElementById('listing_photo');
+
+      async function loadCategoryPhotos(catId) {
+        hiddenImageUrl.value = '';
+        if (!catId) { photoPicker.innerHTML = ''; return; }
+        var res = await EW.api('/municipal/category-photos?waste_category_id=' + encodeURIComponent(catId));
+        if (!res.ok || !res.data.data.length) {
+          photoPicker.innerHTML = '<span class="hint small">No verified household pickup photos for this category yet.</span>';
+          return;
+        }
+        photoPicker.innerHTML = '<div class="small hint" style="margin-bottom:0.25rem;">Verified pickup photos (click to select):</div>' +
+          '<div style="display:flex;flex-wrap:wrap;gap:0.5rem;">' +
+          res.data.data.map(function (p) {
+            return '<button type="button" class="btn btn-secondary btn-sm" data-pick-photo="' + EW.escapeHtml(p.photo_url) + '" style="padding:2px;border-radius:8px;">' +
+              '<img src="' + EW.escapeHtml(p.photo_url) + '" alt="Pickup #' + p.pickup_id + '" style="width:64px;height:48px;object-fit:cover;border-radius:6px;display:block;">' +
+              '</button>';
+          }).join('') + '</div>';
+      }
+
+      photoPicker.addEventListener('click', function (e) {
+        var btn = e.target.closest('[data-pick-photo]');
+        if (!btn) return;
+        var chosen = btn.dataset.pickPhoto;
+        var already = hiddenImageUrl.value === chosen;
+        photoPicker.querySelectorAll('[data-pick-photo]').forEach(function (b) { b.style.outline = ''; });
+        if (already) {
+          hiddenImageUrl.value = '';
+        } else {
+          hiddenImageUrl.value = chosen;
+          btn.style.outline = '2px solid var(--accent)';
+        }
+      });
+
       function updateHint() {
         var id = select.value;
         document.getElementById('stock-hint').textContent = id ? 'Available: ' + stock[id].toFixed(2) + ' kg' : '';
+        loadCategoryPhotos(id);
       }
       select.addEventListener('change', updateHint);
 
@@ -163,7 +208,10 @@
                 '<div class="item-card-field"><span class="item-card-label">Sold</span><span>' + l.sold_kg.toFixed(2) + ' kg</span></div>' +
                 '<div class="item-card-field"><span class="item-card-label">Price/kg</span><span>' + money(l.price_per_kg) + '</span></div>' +
               '</div>' +
-              (canWithdraw ? '<div class="item-card-actions"><button type="button" class="btn btn-secondary" data-withdraw="' + l.id + '">Withdraw</button></div>' : '') +
+              '<div class="item-card-actions">' +
+                '<button type="button" class="btn btn-secondary btn-sm" data-edit-listing="' + l.id + '">Edit photo</button>' +
+                (canWithdraw ? ' <button type="button" class="btn btn-secondary btn-sm" data-withdraw="' + l.id + '">Withdraw</button>' : '') +
+              '</div>' +
             '</article>';
           }).join('') + '</div>';
           if (window.EcoWasteFluidPagination) {
@@ -181,6 +229,19 @@
       }
 
       document.getElementById('list').addEventListener('click', async function (event) {
+        var editBtn = event.target.closest('[data-edit-listing]');
+        if (editBtn) {
+          var lid = editBtn.dataset.editListing;
+          var newUrl = window.prompt('Enter new photo URL (or leave blank to clear):');
+          if (newUrl === null) return;
+          var patchRes = await EW.api('/municipal/listings/' + lid, {
+            method: 'PATCH',
+            body: { image_url: newUrl.trim() || null }
+          });
+          EW.showAlert(alertBox, patchRes.ok ? 'success' : 'error', patchRes.ok ? 'Listing photo updated.' : patchRes.message);
+          if (patchRes.ok) await loadListings();
+          return;
+        }
         var button = event.target.closest('[data-withdraw]');
         if (!button) return;
         var result = await EW.api('/municipal/listings/' + button.dataset.withdraw + '/withdraw', { method: 'POST' });
@@ -262,8 +323,9 @@
           return;
         }
         box.innerHTML = '<ul class="plain-list">' + result.data.data.map(function (r) {
+          var label = r.kind === 'pickups' ? 'Pickups' : (r.kind === 'payouts' ? 'Payouts' : 'Sales');
           return '<li><a href="' + EW.escapeHtml(r.url) + '" target="_blank" rel="noopener">' +
-            (r.kind === 'pickups' ? 'Pickups' : 'Sales') + ' report</a> · ' + r.row_count + ' rows · ' +
+            label + ' report</a> · ' + r.row_count + ' rows · ' +
             EW.formatDateTime(r.created_at) + '</li>';
         }).join('') + '</ul>';
       }
@@ -286,12 +348,22 @@
         if (submitBtn) submitBtn.disabled = true;
         EW.showFieldErrors(form, {});
         try {
+          var chosenImageUrl = hiddenImageUrl.value || null;
+          if (listingPhotoInput && listingPhotoInput.files && listingPhotoInput.files[0]) {
+            var up = await uploadPhoto(listingPhotoInput.files[0]);
+            if (!up.ok) {
+              EW.showAlert(alertBox, 'error', up.message || 'Could not upload photo.');
+              return;
+            }
+            chosenImageUrl = up.url;
+          }
           var body = {
             waste_category_id: select.value,
             quantity_kg: form.quantity_kg.value,
             price_per_kg: form.price_per_kg.value,
             title: form.title.value,
-            description: form.description.value
+            description: form.description.value,
+            image_url: chosenImageUrl
           };
           var result = await EW.api('/municipal/listings', { method: 'POST', body: body });
           if (!result.ok) {
@@ -301,6 +373,8 @@
           }
           EW.showAlert(alertBox, 'success', 'Listed for sale. Recyclers can now see it.');
           form.reset();
+          hiddenImageUrl.value = '';
+          photoPicker.innerHTML = '';
           await Promise.all([loadListings(), loadStock(), loadOverview()]);
         } finally {
           if (submitBtn) submitBtn.disabled = false;

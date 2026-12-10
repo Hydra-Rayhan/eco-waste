@@ -71,7 +71,11 @@ CREATE TABLE IF NOT EXISTS pickup_requests (
 
 ALTER TABLE pickup_requests
   ADD COLUMN IF NOT EXISTS pickup_latitude DOUBLE PRECISION,
-  ADD COLUMN IF NOT EXISTS pickup_longitude DOUBLE PRECISION;
+  ADD COLUMN IF NOT EXISTS pickup_longitude DOUBLE PRECISION,
+  ADD COLUMN IF NOT EXISTS photo_url TEXT,
+  ADD COLUMN IF NOT EXISTS verified_quantity_kg NUMERIC(10, 2),
+  ADD COLUMN IF NOT EXISTS verified_by INT REFERENCES users (id),
+  ADD COLUMN IF NOT EXISTS verified_at TIMESTAMPTZ;
 
 CREATE INDEX IF NOT EXISTS pickup_requests_district_status ON pickup_requests (district_id, status);
 CREATE INDEX IF NOT EXISTS pickup_requests_household ON pickup_requests (household_id, status);
@@ -118,19 +122,25 @@ CREATE INDEX IF NOT EXISTS marketplace_listings_district_status ON marketplace_l
 CREATE INDEX IF NOT EXISTS marketplace_listings_seller ON marketplace_listings (seller_id);
 
 CREATE TABLE IF NOT EXISTS marketplace_transactions (
-  id             SERIAL PRIMARY KEY,
-  listing_id     INT NOT NULL REFERENCES marketplace_listings (id),
-  buyer_id       INT NOT NULL REFERENCES users (id),
-  quantity_kg    NUMERIC(10, 2) NOT NULL CHECK (quantity_kg > 0),
-  price_per_kg   NUMERIC(10, 2) NOT NULL,
-  total_price    NUMERIC(12, 2) NOT NULL,
-  payment_method TEXT NOT NULL DEFAULT 'bkash' CHECK (payment_method IN ('bkash', 'nagad')),
-  transaction_id TEXT,
-  status         TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'confirmed', 'rejected')),
-  verified_by    INT REFERENCES users (id),
-  verified_at    TIMESTAMPTZ,
-  created_at     TIMESTAMPTZ NOT NULL DEFAULT now()
+  id              SERIAL PRIMARY KEY,
+  listing_id      INT NOT NULL REFERENCES marketplace_listings (id),
+  buyer_id        INT NOT NULL REFERENCES users (id),
+  quantity_kg     NUMERIC(10, 2) NOT NULL CHECK (quantity_kg > 0),
+  price_per_kg    NUMERIC(10, 2) NOT NULL,
+  total_price     NUMERIC(12, 2) NOT NULL,
+  credits_applied NUMERIC(12, 2) NOT NULL DEFAULT 0,
+  cash_amount     NUMERIC(12, 2),
+  payment_method  TEXT NOT NULL DEFAULT 'bkash' CHECK (payment_method IN ('bkash', 'nagad')),
+  transaction_id  TEXT,
+  status          TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'confirmed', 'rejected')),
+  verified_by     INT REFERENCES users (id),
+  verified_at     TIMESTAMPTZ,
+  created_at      TIMESTAMPTZ NOT NULL DEFAULT now()
 );
+
+ALTER TABLE marketplace_transactions
+  ADD COLUMN IF NOT EXISTS credits_applied NUMERIC(12, 2) NOT NULL DEFAULT 0,
+  ADD COLUMN IF NOT EXISTS cash_amount NUMERIC(12, 2);
 
 CREATE INDEX IF NOT EXISTS marketplace_transactions_buyer ON marketplace_transactions (buyer_id);
 
@@ -204,3 +214,125 @@ CREATE TABLE IF NOT EXISTS chat_messages (
 );
 
 CREATE INDEX IF NOT EXISTS chat_messages_thread_created ON chat_messages (thread_id, created_at ASC);
+
+-- Per-district collector buy rates and household eco-credit rates per category.
+CREATE TABLE IF NOT EXISTS collector_rates (
+  id                SERIAL PRIMARY KEY,
+  district_id       INT NOT NULL REFERENCES districts (id) ON DELETE CASCADE,
+  waste_category_id INT NOT NULL REFERENCES waste_categories (id) ON DELETE CASCADE,
+  rate_per_kg       NUMERIC(10, 2) NOT NULL CHECK (rate_per_kg >= 0),
+  credit_per_kg     NUMERIC(10, 2) NOT NULL DEFAULT 2 CHECK (credit_per_kg >= 0),
+  updated_by        INT REFERENCES users (id),
+  updated_at        TIMESTAMPTZ NOT NULL DEFAULT now(),
+  UNIQUE (district_id, waste_category_id)
+);
+
+-- Collector delivery batches handed over to the municipal center for intake weighing.
+CREATE TABLE IF NOT EXISTS delivery_batches (
+  id                SERIAL PRIMARY KEY,
+  collector_id      INT NOT NULL REFERENCES users (id),
+  district_id       INT NOT NULL REFERENCES districts (id),
+  waste_category_id INT NOT NULL REFERENCES waste_categories (id),
+  claimed_kg        NUMERIC(10, 2) NOT NULL CHECK (claimed_kg > 0),
+  intake_kg         NUMERIC(10, 2) CHECK (intake_kg > 0),
+  is_flagged        BOOLEAN NOT NULL DEFAULT FALSE,
+  flag_note         TEXT,
+  status            TEXT NOT NULL DEFAULT 'submitted' CHECK (status IN ('submitted', 'verified', 'paid')),
+  verified_by       INT REFERENCES users (id),
+  verified_at       TIMESTAMPTZ,
+  created_at        TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+CREATE INDEX IF NOT EXISTS delivery_batches_district_status ON delivery_batches (district_id, status);
+CREATE INDEX IF NOT EXISTS delivery_batches_collector ON delivery_batches (collector_id, created_at DESC);
+
+ALTER TABLE pickup_requests
+  ADD COLUMN IF NOT EXISTS delivery_batch_id INT REFERENCES delivery_batches (id);
+
+-- Municipal payouts to collectors for verified delivery batches.
+CREATE TABLE IF NOT EXISTS collector_payouts (
+  id                SERIAL PRIMARY KEY,
+  delivery_batch_id INT NOT NULL UNIQUE REFERENCES delivery_batches (id) ON DELETE CASCADE,
+  collector_id      INT NOT NULL REFERENCES users (id),
+  officer_id        INT NOT NULL REFERENCES users (id),
+  district_id       INT NOT NULL REFERENCES districts (id),
+  quantity_kg       NUMERIC(10, 2) NOT NULL CHECK (quantity_kg > 0),
+  rate_per_kg       NUMERIC(10, 2) NOT NULL CHECK (rate_per_kg >= 0),
+  amount            NUMERIC(12, 2) NOT NULL CHECK (amount >= 0),
+  payment_method    TEXT NOT NULL CHECK (payment_method IN ('bkash', 'nagad')),
+  transaction_id    TEXT NOT NULL,
+  status            TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'confirmed', 'disputed')),
+  dispute_note      TEXT,
+  created_at        TIMESTAMPTZ NOT NULL DEFAULT now(),
+  confirmed_at      TIMESTAMPTZ
+);
+
+CREATE INDEX IF NOT EXISTS collector_payouts_collector ON collector_payouts (collector_id, created_at DESC);
+CREATE INDEX IF NOT EXISTS collector_payouts_district ON collector_payouts (district_id, created_at DESC);
+
+-- Recycled products sold by recyclers to households (per piece/unit).
+CREATE TABLE IF NOT EXISTS recycled_products (
+  id          SERIAL PRIMARY KEY,
+  recycler_id INT NOT NULL REFERENCES users (id),
+  district_id INT NOT NULL REFERENCES districts (id),
+  title       TEXT NOT NULL,
+  description TEXT,
+  image_url   TEXT,
+  unit_price  NUMERIC(10, 2) NOT NULL CHECK (unit_price > 0),
+  stock_units INT NOT NULL CHECK (stock_units >= 0),
+  status      TEXT NOT NULL DEFAULT 'active' CHECK (status IN ('active', 'sold_out', 'withdrawn')),
+  created_at  TIMESTAMPTZ NOT NULL DEFAULT now(),
+  updated_at  TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+CREATE INDEX IF NOT EXISTS recycled_products_status ON recycled_products (status, created_at DESC);
+CREATE INDEX IF NOT EXISTS recycled_products_recycler ON recycled_products (recycler_id, created_at DESC);
+
+-- Household orders of recycled products.
+CREATE TABLE IF NOT EXISTS product_orders (
+  id             SERIAL PRIMARY KEY,
+  product_id     INT NOT NULL REFERENCES recycled_products (id),
+  household_id   INT NOT NULL REFERENCES users (id),
+  quantity       INT NOT NULL CHECK (quantity > 0),
+  unit_price     NUMERIC(10, 2) NOT NULL,
+  subtotal       NUMERIC(12, 2) NOT NULL,
+  credits_used   NUMERIC(12, 2) NOT NULL DEFAULT 0 CHECK (credits_used >= 0),
+  cash_amount    NUMERIC(12, 2) NOT NULL CHECK (cash_amount >= 0),
+  payment_method TEXT NOT NULL DEFAULT 'bkash' CHECK (payment_method IN ('bkash', 'nagad')),
+  transaction_id TEXT,
+  status         TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'confirmed', 'rejected')),
+  verified_by    INT REFERENCES users (id),
+  verified_at    TIMESTAMPTZ,
+  created_at     TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+CREATE INDEX IF NOT EXISTS product_orders_household ON product_orders (household_id, created_at DESC);
+CREATE INDEX IF NOT EXISTS product_orders_product ON product_orders (product_id, created_at DESC);
+
+-- Eco-credit ledger for households (earned/spent/refunded) and recyclers (reimbursed/offset).
+CREATE TABLE IF NOT EXISTS credit_ledger (
+  id             SERIAL PRIMARY KEY,
+  user_id        INT NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+  amount         NUMERIC(12, 2) NOT NULL,
+  kind           TEXT NOT NULL CHECK (kind IN (
+    'pickup_earned', 'order_spent', 'order_refunded', 'recycler_reimbursed', 'material_offset'
+  )),
+  reference_type TEXT,
+  reference_id   INT,
+  note           TEXT,
+  expires_at     TIMESTAMPTZ,
+  created_at     TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+CREATE INDEX IF NOT EXISTS credit_ledger_user_created ON credit_ledger (user_id, created_at DESC);
+
+-- Allow 'payouts' in reports.kind.
+DO $$
+BEGIN
+  IF EXISTS (
+    SELECT 1 FROM pg_constraint WHERE conname = 'reports_kind_check'
+  ) THEN
+    ALTER TABLE reports DROP CONSTRAINT reports_kind_check;
+  END IF;
+  ALTER TABLE reports ADD CONSTRAINT reports_kind_check CHECK (kind IN ('pickups', 'sales', 'payouts'));
+END $$;

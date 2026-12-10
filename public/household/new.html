@@ -346,6 +346,34 @@
         EW.showAlert(alertBox, 'error', '');
         EW.showFieldErrors(form, {});
 
+        var photoUrl = null;
+        if (selectedFile) {
+          var mime = resolveImageMime(selectedFile);
+          if (mime) {
+            try {
+              var upRes = await fetch('/api/v1/uploads/image', {
+                method: 'POST',
+                headers: { 'Content-Type': mime },
+                credentials: 'same-origin',
+                body: selectedFile
+              });
+              if (upRes.ok) {
+                var upData = await upRes.json();
+                photoUrl = upData.url || null;
+              } else if (upRes.status !== 503) {
+                var upErr = await upRes.json().catch(function () { return null; });
+                EW.showAlert(alertBox, 'error', (upErr && upErr.message) || 'Could not upload waste photo.');
+                button.disabled = false;
+                return;
+              }
+            } catch (_) {
+              EW.showAlert(alertBox, 'error', 'Could not upload waste photo. Check your connection.');
+              button.disabled = false;
+              return;
+            }
+          }
+        }
+
         var result = await EW.api('/pickup-requests', {
           method: 'POST',
           body: {
@@ -353,6 +381,7 @@
             pickup_address: addressInput.value.trim(),
             pickup_latitude: latInput.value ? Number(latInput.value) : null,
             pickup_longitude: lngInput.value ? Number(lngInput.value) : null,
+            photo_url: photoUrl,
             estimated_quantity_kg: Number(form.estimated_quantity_kg.value),
             preferred_pickup_date: form.preferred_pickup_date.value,
             description: form.description.value.trim() || null

@@ -101,17 +101,16 @@ test.describe('collector workflow', () => {
     await page.fill('input[name="actual_quantity_kg"]', '7.5');
     await page.getByRole('button', { name: 'Record collection' }).click();
     await expect(statusBadge(page)).toHaveText('Collected');
+    await expect(page.locator('a[href="/collector/earnings.html"]').first()).toBeVisible();
 
-    await page.getByRole('button', { name: 'Verify collection' }).click();
-    await expect(statusBadge(page)).toHaveText('Verified');
+    // Direct verify/complete by collector is refused (403); officer verifies delivery batches.
+    const verifyRes = await collector.request.post(`/api/v1/pickup-requests/${pickup.id}/verify`);
+    expect(verifyRes.status()).toBe(403);
 
-    await page.getByRole('button', { name: 'Mark completed' }).click();
-    await expect(statusBadge(page)).toHaveText('Completed');
-
-    // The household sees the same final status and the actual weight.
+    // The household sees the collected status and actual weight.
     const householdPage = await household.newPage();
     await householdPage.goto(`/household/detail.html?id=${pickup.id}`);
-    await expect(statusBadge(householdPage)).toHaveText('Completed');
+    await expect(statusBadge(householdPage)).toHaveText('Collected');
     await expect(householdPage.getByText('7.5 kg')).toBeVisible();
   });
 
@@ -193,7 +192,7 @@ test.describe('collector workflow', () => {
 
     const householdPage = await household.newPage();
     await householdPage.goto('/household/');
-    await expect(householdPage.locator('tr', { hasText: address })).toContainText(expectedText);
+    await expect(householdPage.locator('.item-card', { hasText: address })).toContainText(expectedText);
 
     await householdPage.goto(`/household/detail.html?id=${pickup.id}`);
     await expect(householdPage.locator('.alert-info')).toContainText(expectedText);

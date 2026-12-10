@@ -18,20 +18,33 @@ async function currentUser(context) {
   return response.json();
 }
 
-async function completePickup(collectorContext, pickupId, kg) {
+async function completePickup(collectorContext, officerContext, pickupId, kg) {
   const base = `/api/v1/pickup-requests/${pickupId}`;
   const steps = [
     ['accept', undefined],
     ['schedule', { scheduled_at: `${dhakaDate(1)} 10:00` }],
     ['start', undefined],
     ['collection', { actual_quantity_kg: kg }],
-    ['verify', undefined],
-    ['complete', undefined],
   ];
   for (const [step, body] of steps) {
     const response = await collectorContext.request.post(`${base}/${step}`, { data: body });
     expect(response.status(), `${step}: ${await response.text()}`).toBe(200);
   }
+  const batchRes = await collectorContext.request.post('/api/v1/collector/deliveries', {
+    data: { pickup_ids: [pickupId] },
+  });
+  expect(batchRes.status(), await batchRes.text()).toBe(201);
+  const batch = await batchRes.json();
+
+  const verifyRes = await officerContext.request.post(`/api/v1/municipal/deliveries/${batch.id}/verify`, {
+    data: { intake_kg: kg },
+  });
+  expect(verifyRes.status(), await verifyRes.text()).toBe(200);
+
+  const payRes = await officerContext.request.post(`/api/v1/municipal/deliveries/${batch.id}/payout`, {
+    data: { payment_method: 'bkash', transaction_id: `PAY${uniqueId()}` },
+  });
+  expect(payRes.status(), await payRes.text()).toBe(201);
 }
 
 describeFeatures('image upload, reports, notifications and activity', () => {
@@ -66,7 +79,7 @@ describeFeatures('image upload, reports, notifications and activity', () => {
 
     const collectorContext = await openContext(browser);
     await registerUser(collectorContext, { role: 'collector', name: 'Feature Collector', district: 'Dhaka' });
-    await completePickup(collectorContext, pickup.id, kg);
+    await completePickup(collectorContext, officerContext, pickup.id, kg);
     await collectorContext.close();
   });
 
@@ -108,12 +121,23 @@ describeFeatures('image upload, reports, notifications and activity', () => {
     expect(response.status()).toBe(422);
   });
 
-  test('upload is refused for a household', async () => {
-    const response = await householdContext.request.post('/api/v1/uploads/image', {
+  test('upload is refused for a collector and allowed for a household under pickups/', async ({ browser }) => {
+    const collectorCtx = await openContext(browser);
+    await registerUser(collectorCtx, { role: 'collector', name: 'Upload Collector', district: 'Dhaka' });
+    const refused = await collectorCtx.request.post('/api/v1/uploads/image', {
       headers: { 'Content-Type': 'image/png' },
       data: PNG,
     });
-    expect(response.status()).toBe(403);
+    expect(refused.status()).toBe(403);
+    await collectorCtx.close();
+
+    const allowed = await householdContext.request.post('/api/v1/uploads/image', {
+      headers: { 'Content-Type': 'image/png' },
+      data: PNG,
+    });
+    expect(allowed.status()).toBe(201);
+    const { url } = await allowed.json();
+    expect(url).toMatch(/^\/api\/v1\/uploads\/media\?p=pickups%2F/);
   });
 
   test('officer generates a pickups CSV report that opens with the expected header', async () => {

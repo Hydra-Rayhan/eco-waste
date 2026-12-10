@@ -33,7 +33,7 @@ function normalizeImageType(header) {
 // Raw image bytes. The Content-Type header says which format; the file signature is checked too.
 router.post(
   '/image',
-  requireAuth(['municipal_officer']),
+  requireAuth(['household', 'municipal_officer', 'recycler']),
   uploadLimiter,
   express.raw({ type: ['image/jpeg', 'image/jpg', 'image/png', 'image/webp'], limit: MAX_BYTES }),
   async (req, res) => {
@@ -55,7 +55,10 @@ router.post(
       return res.status(503).json({ message: 'Image storage is not configured on this server.' });
     }
 
-    const name = `listings/${req.user.id}/${Date.now()}-${Math.random().toString(36).slice(2, 8)}.${type.ext}`;
+    const prefix = req.user.role === 'household'
+      ? 'pickups'
+      : (req.user.role === 'recycler' ? 'products' : 'listings');
+    const name = `${prefix}/${req.user.id}/${Date.now()}-${Math.random().toString(36).slice(2, 8)}.${type.ext}`;
     try {
       const blob = await put(name, req.body, { access: 'private', contentType, addRandomSuffix: true });
       return res.status(201).json({ url: mediaUrl(blob.pathname) });

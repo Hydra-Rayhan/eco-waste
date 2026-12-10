@@ -1,0 +1,228 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Eco shop · EcoWaste</title>
+  <link rel="stylesheet" href="/css/styles.css">
+</head>
+<body>
+  <header class="site-header" id="header"></header>
+
+  <main class="container section">
+    <h1 class="page-heading">Eco shop &amp; credits</h1>
+    <div id="alert"></div>
+
+    <div class="card" style="margin-bottom:1.5rem;">
+      <p class="hint">Your eco-credit balance (1 credit = BDT 1, up to 50% off any order):</p>
+      <p class="stat" id="credit-balance">0.00 credits</p>
+      <details style="margin-top:0.5rem;">
+        <summary class="hint small" style="cursor:pointer;">Credit history</summary>
+        <ul id="credit-history" class="plain-list" style="margin-top:0.5rem;"></ul>
+      </details>
+    </div>
+
+    <section class="section">
+      <h2 class="section-heading">Recycled products</h2>
+      <div id="products"></div>
+    </section>
+
+    <section class="section">
+      <h2 class="section-heading">My orders</h2>
+      <div id="orders"></div>
+    </section>
+  </main>
+
+  <script src="/js/app.js"></script>
+  <script>
+    (async function () {
+      var EW = window.EcoWaste;
+      var user = await EW.requireUser(['household']);
+      EW.renderHeader(document.getElementById('header'), user);
+
+      var alertBox = document.getElementById('alert');
+      var balanceEl = document.getElementById('credit-balance');
+      var historyEl = document.getElementById('credit-history');
+      var productsEl = document.getElementById('products');
+      var ordersEl = document.getElementById('orders');
+      var currentBalance = 0;
+      var activeProduct = null;
+
+      function money(v) {
+        return 'BDT ' + Number(v || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+      }
+
+      var modal = document.createElement('div');
+      modal.id = 'order-modal';
+      modal.className = 'modal-backdrop';
+      modal.hidden = true;
+      modal.innerHTML =
+        '<div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="order-modal-title">' +
+          '<div class="modal-header">' +
+            '<h2 id="order-modal-title">Order recycled product</h2>' +
+            '<button type="button" class="modal-close" id="order-close" aria-label="Close">×</button>' +
+          '</div>' +
+          '<div id="order-modal-alert"></div>' +
+          '<div id="order-details" class="modal-details"></div>' +
+          '<div class="field">' +
+            '<label for="order-qty">Quantity (units)</label>' +
+            '<input id="order-qty" type="number" step="1" min="1" value="1" required>' +
+          '</div>' +
+          '<div class="field">' +
+            '<label for="order-credits">Use eco-credits (max 50% of subtotal)</label>' +
+            '<input id="order-credits" type="number" step="0.01" min="0" value="0">' +
+            '<span class="hint small" id="order-credits-hint"></span>' +
+          '</div>' +
+          '<p class="modal-total">Cash due: <strong id="order-cash">BDT 0.00</strong></p>' +
+          '<div class="field">' +
+            '<label>Payment Method</label>' +
+            '<div class="payment-methods">' +
+              '<label class="payment-option"><input type="radio" name="order_method" value="bkash" checked> <span>bKash</span></label>' +
+              '<label class="payment-option"><input type="radio" name="order_method" value="nagad"> <span>Nagad</span></label>' +
+            '</div>' +
+          '</div>' +
+          '<div class="field">' +
+            '<label for="order-tx">Transaction ID</label>' +
+            '<input id="order-tx" type="text" placeholder="e.g. 9K7A2B4C1D" required>' +
+          '</div>' +
+          '<div class="modal-actions">' +
+            '<button type="button" class="btn" id="order-cancel">Cancel</button>' +
+            '<button type="button" class="btn btn-primary" id="order-submit">Submit order</button>' +
+          '</div>' +
+        '</div>';
+      document.body.appendChild(modal);
+
+      var modalAlert = document.getElementById('order-modal-alert');
+      var detailsEl = document.getElementById('order-details');
+      var qtyInput = document.getElementById('order-qty');
+      var creditsInput = document.getElementById('order-credits');
+      var creditsHint = document.getElementById('order-credits-hint');
+      var cashEl = document.getElementById('order-cash');
+      var txInput = document.getElementById('order-tx');
+      var submitBtn = document.getElementById('order-submit');
+
+      function updateTotals() {
+        if (!activeProduct) return;
+        var qty = Math.max(1, Math.floor(Number(qtyInput.value) || 1));
+        var subtotal = Math.round(qty * activeProduct.unit_price * 100) / 100;
+        var maxAllowed = Math.min(currentBalance, Math.round(subtotal * 0.5 * 100) / 100);
+        creditsHint.textContent = 'Available: ' + currentBalance.toFixed(2) + ' · Max for this order: ' + maxAllowed.toFixed(2);
+        var credits = Math.max(0, Math.min(maxAllowed, Number(creditsInput.value) || 0));
+        var cash = Math.max(0, Math.round((subtotal - credits) * 100) / 100);
+        cashEl.textContent = money(cash) + ' (subtotal ' + money(subtotal) + ')';
+      }
+
+      function closeModal() {
+        modal.hidden = true;
+        activeProduct = null;
+        modalAlert.innerHTML = '';
+      }
+
+      document.getElementById('order-close').addEventListener('click', closeModal);
+      document.getElementById('order-cancel').addEventListener('click', closeModal);
+      qtyInput.addEventListener('input', updateTotals);
+      creditsInput.addEventListener('input', updateTotals);
+
+      async function loadAll() {
+        var [credRes, prodRes, ordRes] = await Promise.all([
+          EW.api('/shop/credits'),
+          EW.api('/shop/products'),
+          EW.api('/shop/orders')
+        ]);
+        if (credRes.ok) {
+          currentBalance = credRes.data.balance;
+          balanceEl.textContent = currentBalance.toFixed(2) + ' credits (BDT ' + currentBalance.toFixed(2) + ')';
+          historyEl.innerHTML = credRes.data.history.length
+            ? credRes.data.history.map(function (h) {
+                var sign = h.amount >= 0 ? '+' : '';
+                return '<li class="small">' + sign + h.amount.toFixed(2) + ' · ' + EW.escapeHtml(h.note || h.kind) + ' <span class="hint">(' + EW.formatDateTime(h.created_at) + ')</span></li>';
+              }).join('')
+            : '<li class="hint small">No credit transactions yet.</li>';
+        }
+        if (prodRes.ok) {
+          var list = prodRes.data.data;
+          if (!list.length) {
+            productsEl.innerHTML = '<div class="empty"><p>No recycled products available right now.</p></div>';
+          } else {
+            productsEl.innerHTML = '<div class="item-card-grid">' + list.map(function (p) {
+              var bgUrl = p.image_url || '/images/seed/plastic-waste.jpg';
+              return '<article class="item-card item-card--has-bg" style="background-image:url(\'' + EW.escapeHtml(bgUrl) + '\')">' +
+                '<div class="item-card-head"><h3 class="item-card-title">' + EW.escapeHtml(p.title) + '</h3>' +
+                  '<span class="badge">' + p.stock_units + ' left</span></div>' +
+                (p.description ? '<p class="small">' + EW.escapeHtml(p.description) + '</p>' : '') +
+                '<div class="item-card-meta">' +
+                  '<div class="item-card-field"><span class="item-card-label">Recycler</span><span>' + EW.escapeHtml(p.recycler.name) + '</span></div>' +
+                  '<div class="item-card-field"><span class="item-card-label">District</span><span>' + EW.escapeHtml(p.district.name) + '</span></div>' +
+                  '<div class="item-card-field"><span class="item-card-label">Price / unit</span><span><strong>' + money(p.unit_price) + '</strong></span></div>' +
+                '</div>' +
+                '<div class="item-card-actions"><button type="button" class="btn btn-primary btn-sm" data-buy-prod="' + p.id + '">Buy</button></div>' +
+              '</article>';
+            }).join('') + '</div>';
+            productsEl.querySelectorAll('[data-buy-prod]').forEach(function (btn) {
+              btn.addEventListener('click', function () {
+                var prod = list.find(function (x) { return x.id === Number(btn.dataset.buyProd); });
+                if (!prod) return;
+                activeProduct = prod;
+                detailsEl.innerHTML = '<p><strong>' + EW.escapeHtml(prod.title) + '</strong> · ' + money(prod.unit_price) + '/unit (' + prod.stock_units + ' available)</p>';
+                qtyInput.max = prod.stock_units;
+                qtyInput.value = '1';
+                creditsInput.value = '0';
+                txInput.value = '';
+                modalAlert.innerHTML = '';
+                updateTotals();
+                modal.hidden = false;
+              });
+            });
+          }
+        }
+        if (ordRes.ok) {
+          var orders = ordRes.data.data;
+          if (!orders.length) {
+            ordersEl.innerHTML = '<div class="empty"><p>You have not ordered any recycled products yet.</p></div>';
+          } else {
+            ordersEl.innerHTML = '<div class="item-card-grid">' + orders.map(function (o) {
+              var statusClass = o.status === 'confirmed' ? 'badge-confirmed' : (o.status === 'rejected' ? 'badge-rejected' : 'badge-pending');
+              return '<article class="item-card">' +
+                '<div class="item-card-head"><h3 class="item-card-title">' + EW.escapeHtml(o.product.title) + '</h3>' +
+                  '<span class="status-badge ' + statusClass + '">' + EW.escapeHtml(o.status) + '</span></div>' +
+                '<div class="item-card-meta">' +
+                  '<div class="item-card-field"><span class="item-card-label">Qty</span><span>' + o.quantity + ' unit(s)</span></div>' +
+                  '<div class="item-card-field"><span class="item-card-label">Credits used</span><span>' + o.credits_used.toFixed(2) + '</span></div>' +
+                  '<div class="item-card-field"><span class="item-card-label">Cash paid</span><span>' + money(o.cash_amount) + '</span></div>' +
+                  '<div class="item-card-field"><span class="item-card-label">Method</span><span>' + EW.escapeHtml(o.payment_method.toUpperCase()) + ' · <code>' + EW.escapeHtml(o.transaction_id || '—') + '</code></span></div>' +
+                '</div></article>';
+            }).join('') + '</div>';
+          }
+        }
+      }
+
+      submitBtn.addEventListener('click', async function () {
+        if (!activeProduct) return;
+        modalAlert.innerHTML = '';
+        var methodEl = modal.querySelector('input[name="order_method"]:checked');
+        var method = methodEl ? methodEl.value : 'bkash';
+        submitBtn.disabled = true;
+        var res = await EW.api('/shop/products/' + activeProduct.id + '/order', {
+          method: 'POST',
+          body: {
+            quantity: Number(qtyInput.value),
+            credits_to_use: Number(creditsInput.value || 0),
+            payment_method: method,
+            transaction_id: txInput.value.trim()
+          }
+        });
+        submitBtn.disabled = false;
+        if (!res.ok) {
+          EW.showAlert(modalAlert, 'error', res.message || 'Could not place order.');
+          return;
+        }
+        closeModal();
+        EW.showAlert(alertBox, 'success', 'Order #' + res.data.id + ' submitted! Awaiting recycler confirmation.');
+        await loadAll();
+      });
+
+      await loadAll();
+    })();
+  </script>
+</body>
+</html>

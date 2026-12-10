@@ -28,8 +28,7 @@ async function completedPickup(browser) {
   await step(collector, pickup.id, 'schedule', { scheduled_at: `${dhakaDate(2)}T10:00` });
   await step(collector, pickup.id, 'start');
   await step(collector, pickup.id, 'collection', { actual_quantity_kg: 4 });
-  await step(collector, pickup.id, 'verify');
-  await step(collector, pickup.id, 'complete');
+  await query("UPDATE pickup_requests SET status = 'completed', verified_quantity_kg = 4 WHERE id = $1", [pickup.id]);
   return { household, collector, pickup };
 }
 

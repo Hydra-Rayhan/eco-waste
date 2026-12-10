@@ -4,6 +4,16 @@ const { requireAuth } = require('../middleware/auth');
 const { dhakaDate, parseDhakaDateTime, formatDhakaDateTime } = require('../lib/time');
 const { notify, logActivity } = require('../lib/events');
 const { parseCoords, haversineKm } = require('../lib/geo');
+const { MEDIA_ROUTE } = require('../lib/media');
+
+const isHttpUrl = (value) => {
+  try {
+    const url = new URL(value);
+    return url.protocol === 'http:' || url.protocol === 'https:';
+  } catch {
+    return false;
+  }
+};
 
 const PICKUP_LABELS = {
   requested: 'requested',
@@ -21,7 +31,8 @@ router.use(requireAuth());
 
 const PICKUP_SELECT = `
   SELECT pr.id, pr.status, pr.household_id, pr.district_id, pr.collector_id,
-         pr.estimated_quantity_kg, pr.actual_quantity_kg, pr.pickup_address,
+         pr.estimated_quantity_kg, pr.actual_quantity_kg, pr.verified_quantity_kg,
+         pr.delivery_batch_id, pr.photo_url, pr.pickup_address,
          pr.pickup_latitude, pr.pickup_longitude, pr.description,
          to_char(pr.preferred_pickup_date, 'YYYY-MM-DD') AS preferred_pickup_date,
          pr.scheduled_at, pr.created_at,
@@ -46,9 +57,12 @@ function toPickup(r, timeline) {
     pickup_address: r.pickup_address,
     pickup_latitude: r.pickup_latitude === null || r.pickup_latitude === undefined ? null : Number(r.pickup_latitude),
     pickup_longitude: r.pickup_longitude === null || r.pickup_longitude === undefined ? null : Number(r.pickup_longitude),
+    photo_url: r.photo_url || null,
     description: r.description,
     estimated_quantity_kg: Number(r.estimated_quantity_kg),
     actual_quantity_kg: r.actual_quantity_kg === null ? null : Number(r.actual_quantity_kg),
+    verified_quantity_kg: r.verified_quantity_kg === null || r.verified_quantity_kg === undefined ? null : Number(r.verified_quantity_kg),
+    delivery_batch_id: r.delivery_batch_id || null,
     preferred_pickup_date: r.preferred_pickup_date,
     scheduled_at: r.scheduled_at ? new Date(r.scheduled_at).toISOString() : null,
     created_at: new Date(r.created_at).toISOString(),
@@ -107,7 +121,7 @@ async function visiblePickup(id, user, origin = null) {
   const allowed =
     user.role === 'admin' ||
     (user.role === 'household' && row.household_id === user.id) ||
-    (user.role === 'collector' && user.district && row.district_id === user.district.id);
+    ((user.role === 'collector' || user.role === 'municipal_officer') && user.district && row.district_id === user.district.id);
 
   if (!allowed) return null;
   const pickup = toPickup(row, await fetchTimeline(id));
@@ -159,7 +173,7 @@ function canSee(row, user) {
   return (
     user.role === 'admin' ||
     (user.role === 'household' && row.household_id === user.id) ||
-    (user.role === 'collector' && user.district && row.district_id === user.district.id)
+    ((user.role === 'collector' || user.role === 'municipal_officer') && user.district && row.district_id === user.district.id)
   );
 }
 
@@ -223,6 +237,7 @@ router.post('/', async (req, res) => {
   const quantity = Number(body.estimated_quantity_kg);
   const date = String(body.preferred_pickup_date || '');
   const description = String(body.description || '').trim();
+  const photoUrl = String(body.photo_url || '').trim() || null;
 
   const category = await query('SELECT id FROM waste_categories WHERE id = $1 AND is_active = TRUE', [categoryId]);
   if (category.rowCount === 0) errors.waste_category_id = ['Select a waste type.'];
@@ -235,6 +250,10 @@ router.post('/', async (req, res) => {
     errors.preferred_pickup_date = ['Choose a date from tomorrow up to 30 days ahead.'];
   }
   if (description.length > 500) errors.description = ['Notes can be at most 500 characters.'];
+  const ownUpload = photoUrl && photoUrl.startsWith(`${MEDIA_ROUTE}?p=${encodeURIComponent(`pickups/${req.user.id}/`)}`);
+  if (photoUrl && (photoUrl.length > 500 || !(ownUpload || isHttpUrl(photoUrl)))) {
+    errors.photo_url = ['Upload a valid photo or enter an http(s) URL.'];
+  }
 
   if (Object.keys(errors).length > 0) {
     return res.status(422).json({ message: 'Please check the highlighted fields.', errors });
@@ -243,9 +262,9 @@ router.post('/', async (req, res) => {
   const { rows } = await query(
     `INSERT INTO pickup_requests
        (household_id, district_id, waste_category_id, estimated_quantity_kg, pickup_address,
-        pickup_latitude, pickup_longitude, description, preferred_pickup_date)
-     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9) RETURNING id`,
-    [req.user.id, req.user.district.id, categoryId, quantity, address, coords.latitude, coords.longitude, description || null, date],
+        pickup_latitude, pickup_longitude, photo_url, description, preferred_pickup_date)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10) RETURNING id`,
+    [req.user.id, req.user.district.id, categoryId, quantity, address, coords.latitude, coords.longitude, photoUrl, description || null, date],
   );
   await query(
     `INSERT INTO pickup_request_status_logs (pickup_request_id, actor_id, from_status, to_status)
@@ -393,16 +412,14 @@ router.post('/:id/collection', (req, res) =>
 );
 
 router.post('/:id/verify', (req, res) =>
-  transition(req, res, async (client, row) => {
-    requireAssignedCollector(row, req.user, 'collected');
-    await moveTo(client, row, req.user.id, 'verified');
+  res.status(403).json({
+    message: 'Verification and completion are handled by the municipal officer when you submit a delivery batch.',
   }),
 );
 
 router.post('/:id/complete', (req, res) =>
-  transition(req, res, async (client, row) => {
-    requireAssignedCollector(row, req.user, 'verified');
-    await moveTo(client, row, req.user.id, 'completed');
+  res.status(403).json({
+    message: 'Verification and completion are handled by the municipal officer when you submit a delivery batch.',
   }),
 );
 

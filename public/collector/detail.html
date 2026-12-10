@@ -69,9 +69,9 @@
             '<input type="number" name="actual_quantity_kg" min="0.1" step="0.1" placeholder="Actual kg" required>' +
             '<button type="submit" class="btn btn-primary">Record collection</button></form>';
         } else if (mine && pickup.status === 'collected') {
-          actions = '<button type="button" class="btn btn-primary" data-act="verify">Verify collection</button>';
+          actions = '<div class="alert alert-info">Collected! Group this pickup into a delivery batch on <a href="/collector/earnings.html">Deliveries &amp; earnings</a> to hand it over to the municipal center for verification and payout.</div>';
         } else if (mine && pickup.status === 'verified') {
-          actions = '<button type="button" class="btn btn-primary" data-act="complete">Mark completed</button>';
+          actions = '<p class="hint">Verified by the municipal officer. Awaiting payout completion.</p>';
         }
 
         var hasCoords = pickup.pickup_latitude != null && pickup.pickup_longitude != null;
@@ -112,9 +112,11 @@
                 '<dt>District</dt><dd>' + EW.escapeHtml(pickup.district.name) + '</dd>' +
                 '<dt>Estimated quantity</dt><dd>' + pickup.estimated_quantity_kg + ' kg</dd>' +
                 '<dt>Actual quantity</dt><dd>' + (pickup.actual_quantity_kg ? pickup.actual_quantity_kg + ' kg' : '—') + '</dd>' +
+                '<dt>Verified quantity</dt><dd>' + (pickup.verified_quantity_kg != null ? pickup.verified_quantity_kg + ' kg' : '—') + '</dd>' +
                 '<dt>Preferred date</dt><dd>' + EW.formatDay(pickup.preferred_pickup_date) + '</dd>' +
                 '<dt>Scheduled pickup</dt><dd>' + EW.formatDateTime(pickup.scheduled_at) + '</dd>' +
               '</dl>' +
+              (pickup.photo_url ? '<div style="margin:0.75rem 0;"><img src="' + EW.escapeHtml(pickup.photo_url) + '" alt="Household waste photo" style="max-width:260px;max-height:200px;border-radius:8px;border:1px solid var(--border);object-fit:cover;"></div>' : '') +
               (pickup.description ? '<p class="hint">' + EW.escapeHtml(pickup.description) + '</p>' : '') +
               '<div class="divider"></div>' +
               (actions || '<p class="hint">No action is needed from you right now.</p>') +

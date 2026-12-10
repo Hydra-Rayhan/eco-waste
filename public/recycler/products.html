@@ -1,0 +1,200 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>My products &amp; orders · EcoWaste</title>
+  <link rel="stylesheet" href="/css/styles.css">
+</head>
+<body>
+  <header class="site-header" id="header"></header>
+
+  <main class="container section">
+    <h1 class="page-heading">My recycled products &amp; orders</h1>
+    <div id="alert"></div>
+
+    <div class="card" style="margin-bottom:1.5rem;">
+      <p class="hint">Reimbursed eco-credits (earned when households redeem credits on your products; apply on municipal material purchases):</p>
+      <p class="stat" id="reimbursed-balance">BDT 0.00</p>
+    </div>
+
+    <section class="section">
+      <h2 class="section-heading">Add recycled product</h2>
+      <form id="product-form" novalidate>
+        <div class="field">
+          <label for="title">Product title</label>
+          <input id="title" name="title" type="text" maxlength="120" required>
+        </div>
+        <div class="field">
+          <label for="unit_price">Price per unit (BDT)</label>
+          <input id="unit_price" name="unit_price" type="number" step="0.01" min="0.01" required>
+        </div>
+        <div class="field">
+          <label for="stock_units">Stock (units)</label>
+          <input id="stock_units" name="stock_units" type="number" step="1" min="1" required>
+        </div>
+        <div class="field">
+          <label for="description">Description (optional)</label>
+          <textarea id="description" name="description" rows="2" maxlength="500"></textarea>
+        </div>
+        <div class="field">
+          <label for="product_photo">Product photo (optional)</label>
+          <input id="product_photo" type="file" accept="image/jpeg,image/png,image/webp">
+        </div>
+        <button type="submit" class="btn btn-primary">Publish product</button>
+      </form>
+    </section>
+
+    <section class="section">
+      <h2 class="section-heading">My products</h2>
+      <div id="products"></div>
+    </section>
+
+    <section class="section">
+      <h2 class="section-heading">Customer orders</h2>
+      <div id="orders"></div>
+    </section>
+  </main>
+
+  <script src="/js/app.js"></script>
+  <script>
+    (async function () {
+      var EW = window.EcoWaste;
+      var user = await EW.requireUser(['recycler']);
+      EW.renderHeader(document.getElementById('header'), user);
+
+      var alertBox = document.getElementById('alert');
+      var balanceEl = document.getElementById('reimbursed-balance');
+      var productsEl = document.getElementById('products');
+      var ordersEl = document.getElementById('orders');
+      var form = document.getElementById('product-form');
+
+      function money(v) {
+        return 'BDT ' + Number(v || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+      }
+
+      async function loadAll() {
+        var [credRes, prodRes, ordRes] = await Promise.all([
+          EW.api('/shop/credits'),
+          EW.api('/recycler/products'),
+          EW.api('/recycler/orders')
+        ]);
+        if (credRes.ok) {
+          balanceEl.textContent = money(credRes.data.balance) + ' (' + credRes.data.balance.toFixed(2) + ' credits)';
+        }
+        if (prodRes.ok) {
+          var list = prodRes.data.data;
+          if (!list.length) {
+            productsEl.innerHTML = '<div class="empty"><p>No recycled products published yet.</p></div>';
+          } else {
+            productsEl.innerHTML = '<div class="item-card-grid">' + list.map(function (p) {
+              var bgUrl = p.image_url || '/images/seed/plastic-waste.jpg';
+              return '<article class="item-card item-card--has-bg" style="background-image:url(\'' + EW.escapeHtml(bgUrl) + '\')">' +
+                '<div class="item-card-head"><h3 class="item-card-title">' + EW.escapeHtml(p.title) + '</h3>' +
+                  '<span class="badge">' + EW.escapeHtml(p.status.replace('_', ' ')) + '</span></div>' +
+                '<div class="item-card-meta">' +
+                  '<div class="item-card-field"><span class="item-card-label">Price / unit</span><span>' + money(p.unit_price) + '</span></div>' +
+                  '<div class="item-card-field"><span class="item-card-label">Stock</span><span>' + p.stock_units + ' unit(s)</span></div>' +
+                '</div>' +
+                (p.status === 'active' ? '<div class="item-card-actions"><button type="button" class="btn btn-secondary btn-sm" data-withdraw-prod="' + p.id + '">Withdraw</button></div>' : '') +
+              '</article>';
+            }).join('') + '</div>';
+          }
+        }
+        if (ordRes.ok) {
+          var orders = ordRes.data.data;
+          if (!orders.length) {
+            ordersEl.innerHTML = '<div class="empty"><p>No customer orders yet.</p></div>';
+          } else {
+            ordersEl.innerHTML = '<div class="item-card-grid">' + orders.map(function (o) {
+              var statusClass = o.status === 'confirmed' ? 'badge-confirmed' : (o.status === 'rejected' ? 'badge-rejected' : 'badge-pending');
+              var actions = o.status === 'pending'
+                ? '<div class="inline-form">' +
+                    '<button type="button" class="btn btn-primary btn-sm" data-verify-order="' + o.id + '" data-action="confirm">Confirm</button>' +
+                    '<button type="button" class="btn btn-danger btn-sm" data-verify-order="' + o.id + '" data-action="reject">Reject</button>' +
+                  '</div>'
+                : '';
+              return '<article class="item-card">' +
+                '<div class="item-card-head"><h3 class="item-card-title">Order #' + o.id + ' · ' + EW.escapeHtml(o.product.title) + '</h3>' +
+                  '<span class="status-badge ' + statusClass + '">' + EW.escapeHtml(o.status) + '</span></div>' +
+                '<div class="item-card-meta">' +
+                  '<div class="item-card-field"><span class="item-card-label">Customer</span><span>' + EW.escapeHtml(o.household.name) + '</span></div>' +
+                  '<div class="item-card-field"><span class="item-card-label">Qty</span><span>' + o.quantity + ' unit(s)</span></div>' +
+                  '<div class="item-card-field"><span class="item-card-label">Cash</span><span>' + money(o.cash_amount) + '</span></div>' +
+                  '<div class="item-card-field"><span class="item-card-label">Credits</span><span>' + o.credits_used.toFixed(2) + '</span></div>' +
+                  '<div class="item-card-field"><span class="item-card-label">Tx ID</span><span><code>' + EW.escapeHtml(o.transaction_id || '—') + '</code></span></div>' +
+                '</div>' +
+                '<div class="item-card-actions">' + actions + '</div></article>';
+            }).join('') + '</div>';
+          }
+        }
+      }
+
+      form.addEventListener('submit', async function (e) {
+        e.preventDefault();
+        var btn = form.querySelector('button[type="submit"]');
+        btn.disabled = true;
+        EW.showFieldErrors(form, {});
+        var imageUrl = null;
+        var fileInput = document.getElementById('product_photo');
+        if (fileInput && fileInput.files && fileInput.files[0]) {
+          var f = fileInput.files[0];
+          var upRes = await fetch('/api/v1/uploads/image', {
+            method: 'POST',
+            headers: { 'Content-Type': f.type || 'image/jpeg' },
+            credentials: 'same-origin',
+            body: f
+          });
+          if (upRes.ok) {
+            imageUrl = (await upRes.json()).url;
+          } else if (upRes.status !== 503) {
+            btn.disabled = false;
+            return EW.showAlert(alertBox, 'error', 'Could not upload product photo.');
+          }
+        }
+        var res = await EW.api('/recycler/products', {
+          method: 'POST',
+          body: {
+            title: form.title.value,
+            unit_price: Number(form.unit_price.value),
+            stock_units: Number(form.stock_units.value),
+            description: form.description.value,
+            image_url: imageUrl
+          }
+        });
+        btn.disabled = false;
+        if (!res.ok) {
+          EW.showFieldErrors(form, res.errors);
+          return EW.showAlert(alertBox, 'error', res.message || 'Could not publish product.');
+        }
+        form.reset();
+        EW.showAlert(alertBox, 'success', 'Product published to Eco shop.');
+        await loadAll();
+      });
+
+      productsEl.addEventListener('click', async function (e) {
+        var btn = e.target.closest('[data-withdraw-prod]');
+        if (!btn) return;
+        var res = await EW.api('/recycler/products/' + btn.dataset.withdrawProd + '/withdraw', { method: 'POST' });
+        EW.showAlert(alertBox, res.ok ? 'success' : 'error', res.ok ? 'Product withdrawn.' : res.message);
+        if (res.ok) await loadAll();
+      });
+
+      ordersEl.addEventListener('click', async function (e) {
+        var btn = e.target.closest('[data-verify-order]');
+        if (!btn) return;
+        btn.disabled = true;
+        var res = await EW.api('/recycler/orders/' + btn.dataset.verifyOrder + '/verify', {
+          method: 'POST',
+          body: { action: btn.dataset.action }
+        });
+        btn.disabled = false;
+        EW.showAlert(alertBox, res.ok ? 'success' : 'error', res.ok ? 'Order ' + btn.dataset.action + 'ed.' : res.message);
+        if (res.ok) await loadAll();
+      });
+
+      await loadAll();
+    })();
+  </script>
+</body>
+</html>

@@ -31,7 +31,11 @@
       var user = await EW.requireUser(['household']);
       EW.renderHeader(document.getElementById('header'), user);
 
-      var result = await EW.api('/pickup-requests');
+      var [result, creditRes] = await Promise.all([
+        EW.api('/pickup-requests'),
+        EW.api('/shop/credits')
+      ]);
+      var creditBalance = creditRes.ok ? creditRes.data.balance : 0;
       var list = document.getElementById('list');
       if (!result.ok) {
         EW.showAlert(document.getElementById('alert'), 'error', result.message || 'Could not load your requests.');
@@ -39,7 +43,8 @@
       }
 
       if (result.data.length === 0) {
-        document.getElementById('kpis').innerHTML = '';
+        document.getElementById('kpis').innerHTML =
+          '<div class="kpi-card"><div class="kpi-label">Eco-Credits</div><div class="kpi-value">' + creditBalance.toFixed(2) + '</div><div class="hint small"><a href="/household/shop.html">Spend in Eco Shop</a></div></div>';
         list.innerHTML = '<div class="empty"><p>You have not submitted any waste yet.</p>' +
           '<a class="btn btn-primary" href="/household/new.html">Submit your first request</a></div>';
         return;
@@ -51,7 +56,8 @@
       document.getElementById('kpis').innerHTML =
         '<div class="kpi-card"><div class="kpi-label">Total Requests</div><div class="kpi-value">' + total + '</div></div>' +
         '<div class="kpi-card"><div class="kpi-label">Active Pickups</div><div class="kpi-value">' + active + '</div></div>' +
-        '<div class="kpi-card"><div class="kpi-label">Completed</div><div class="kpi-value">' + done + '</div></div>';
+        '<div class="kpi-card"><div class="kpi-label">Completed</div><div class="kpi-value">' + done + '</div></div>' +
+        '<div class="kpi-card"><div class="kpi-label">Eco-Credits</div><div class="kpi-value">' + creditBalance.toFixed(2) + '</div><div class="hint small"><a href="/household/shop.html">Spend in Eco Shop</a></div></div>';
 
       var pageSize = 6;
       var currentPage = 1;

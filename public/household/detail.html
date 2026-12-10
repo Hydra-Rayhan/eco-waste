@@ -65,10 +65,12 @@
               '<dt>District</dt><dd>' + EW.escapeHtml(pickup.district.name) + '</dd>' +
               '<dt>Estimated quantity</dt><dd>' + pickup.estimated_quantity_kg + ' kg</dd>' +
               '<dt>Actual quantity</dt><dd>' + (pickup.actual_quantity_kg ? pickup.actual_quantity_kg + ' kg' : '—') + '</dd>' +
+              '<dt>Verified quantity</dt><dd>' + (pickup.verified_quantity_kg != null ? pickup.verified_quantity_kg + ' kg' : '—') + '</dd>' +
               '<dt>Preferred date</dt><dd>' + EW.formatDay(pickup.preferred_pickup_date) + '</dd>' +
               '<dt>Scheduled pickup</dt><dd>' + EW.formatDateTime(pickup.scheduled_at) + '</dd>' +
               '<dt>Collector</dt><dd>' + (pickup.collector ? EW.escapeHtml(pickup.collector.name) : 'Waiting for a collector') + '</dd>' +
             '</dl>' +
+            (pickup.photo_url ? '<div style="margin:0.75rem 0;"><img src="' + EW.escapeHtml(pickup.photo_url) + '" alt="Submitted waste photo" style="max-width:260px;max-height:200px;border-radius:8px;border:1px solid var(--border);object-fit:cover;"></div>' : '') +
             (pickup.description ? '<p class="hint">' + EW.escapeHtml(pickup.description) + '</p>' : '') +
             (cancellable ? '<button type="button" class="btn btn-danger" id="cancel">Cancel request</button>' : '') +
           '</div>' +

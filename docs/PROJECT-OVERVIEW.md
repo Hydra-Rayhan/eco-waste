@@ -73,21 +73,25 @@ Access rules:
 - See open requests in the district and accept one. Only one collector can accept a request.
 - Decline a request. The request stays open for other collectors, and the decline is recorded.
 - See assigned requests in a separate tab.
-- Move the request through its steps: schedule, start, record collected weight, verify, and complete.
+- Move the request through its steps: schedule, start, and record doorstep collected weight.
+- Group collected pickups of the same category into a delivery batch (`/collector/earnings.html`) for municipal intake verification, and confirm or dispute recorded payouts.
 
 ### 4.4 Municipal oversight (municipal officer)
-- Overview of pickups and stock for the district.
-- Stock per waste category. Listable stock is the completed pickup weight minus the weight already listed.
-- Create marketplace listings from stock, with a photo (JPEG, PNG or WebP, 5 MB max, file signature checked).
+- Overview of pickups, stock, sales total, collector payouts total, and net margin for the district.
+- Set per-category collector buy rates (`rate_per_kg`) and household eco-credit rates (`credit_per_kg`) on `/municipal/deliveries.html`.
+- Weigh incoming collector delivery batches at intake (`intake_kg`, flagging >10% shortfall), which unlocks listable stock and awards household eco-credits, then record bKash/Nagad payouts to collectors (completing the pickups).
+- Stock per waste category. Listable stock is the verified pickup weight minus the weight already listed.
+- Create marketplace listings from stock, choosing a verified household pickup photo for that category or uploading a photo (JPEG, PNG or WebP, 5 MB max, file signature checked), and edit listing photos later.
 - Withdraw a listing. Its unsold part goes back to stock.
-- Generate CSV reports (pickups, sales) for the district. Reports are stored in Blob and readable only by their owner and admins.
+- Generate CSV reports (`pickups`, `sales`, `payouts`) for the district. Reports are stored in Blob and readable only by their owner and admins.
 
-### 4.5 Marketplace (recycler)
-- Browse active listings, filtered by category or district.
-- Buy a listing. The purchase locks the listing row so two buyers cannot take the same stock.
-- View purchase history.
+### 4.5 Marketplace & Recycled Goods Shop (recycler & household)
+- Recyclers browse active listings (filtered by category or district), buy stock using simulated bKash/Nagad (+ optional reimbursed eco-credit offset), and view purchase history.
+- Municipal officers confirm or reject recycler payments.
+- Recyclers publish recycled goods per unit on `/recycler/products.html` and verify household orders.
+- Households earn eco-credits (1 credit = 1 BDT, 12-month expiry) on verified pickups and spend them for up to 50% off recycled goods on `/household/shop.html`.
 
-Payment is simulated only. There is no real payment gateway or money movement (decision recorded in `docs/uc-check-against-final.md`).
+Payment is simulated only (bKash/Nagad + Transaction ID → pending → confirm/reject). There is no real payment gateway or money movement (decision recorded in `docs/uc-check-against-final.md`).
 
 ### 4.6 Administration (admin)
 - Overview statistics.
@@ -126,20 +130,20 @@ Each pickup request moves through these steps. Every change is written to `picku
             +-------------+
             | in_progress |
             +------+------+
-                   | collector records the collected weight
+                   | collector records doorstep weight
                    v
             +-----------+
-            | collected |
+            | collected |  --> collector groups into delivery batch
             +-----+-----+
-                  | verification
+                  | municipal officer weighs at intake (awards household eco-credits)
                   v
             +-----------+
-            | verified  |
+            | verified  |  --> weight counts as district stock
             +-----+-----+
-                  | collector completes
+                  | municipal officer records collector payout
                   v
             +-----------+
-            | completed |  --> weight counts as district stock
+            | completed |
             +-----------+
 
   Household cancels while requested, accepted or scheduled --> cancelled
@@ -149,28 +153,23 @@ Each pickup request moves through these steps. Every change is written to `picku
 Rules that apply across the flow:
 
 - A request can be accepted only while it is `requested` and has no collector.
-- Only the assigned collector can move the request forward.
+- Only the assigned collector can move the request through `accepted → scheduled → in_progress → collected`.
+- Only the district municipal officer can verify intake weight (`verified`) and record the collector payout (`completed`).
 - Each change locks the request row (`SELECT ... FOR UPDATE`), so two users cannot change the same request at once.
 
-## 6. Marketplace flow
+## 6. Money, product & credit flow (9-step circular loop)
 
-```
-Pickup completed (weight in district and category)
-        |
-        v
-Municipal officer sees stock  -->  creates listing (quantity, optional photo)
-        |
-        v
-Recycler browses active listings (filter by category or district)
-        |
-        v
-Recycler buys (row lock, stock check)
-        |
-        v
-Transaction recorded, seller and buyer notified
+The login page (`/login.html`, animated in `public/js/login.js`) illustrates the complete 9-step circular economy loop:
 
-Officer withdraws a listing --> unsold part returns to stock
-```
+1. **Pickup requested** (Household → Collector)
+2. **Pickup scheduled** (Collector → Household)
+3. **Waste collected** (Household → Collector, doorstep weight + optional household photo)
+4. **Verified & listed** (Collector → Municipal: officer weighs delivery batch at intake, awards household eco-credits, and lists verified stock)
+5. **Paid to Collector** (Municipal → Collector: officer records bKash/Nagad payout; collector confirms or disputes)
+6. **Paid to Municipal** (Recycler → Municipal: recycler buys listed stock via bKash/Nagad + optional credit offset; officer confirms or rejects)
+7. **Material recycled** (Municipal → Recycler: confirmed stock is processed into recycled goods)
+8. **Sold for reuse** (Recycler → Household: recycler lists recycled products per unit on `/household/shop.html`)
+9. **Paid to Recycler** (Household → Recycler: household pays via bKash/Nagad + up to 50% eco-credits; recycler confirms and receives credit reimbursement)
 
 ## 7. API summary
 
@@ -180,10 +179,12 @@ All routes are under `/api/v1`.
 |---|---|
 | Health and lookups | `GET /health`, `GET /locations` (divisions and districts), `GET /waste-categories` |
 | Auth | `POST /auth/register`, `POST /auth/login`, `POST /auth/logout`, `GET /auth/me` |
-| Pickups | `GET /pickup-requests`, `POST /pickup-requests`, `GET /pickup-requests/available`, `GET /pickup-requests/assigned`, `GET /pickup-requests/:id`, and actions `:id/cancel`, `:id/accept`, `:id/decline`, `:id/schedule`, `:id/start`, `:id/collection`, `:id/verify`, `:id/complete` |
-| Municipal | `GET /municipal/overview`, `GET /municipal/stock`, `GET/POST /municipal/listings`, `POST /municipal/listings/:id/withdraw` |
-| Recycler | `GET /recycler/listings`, `POST /recycler/listings/:id/purchase`, `GET /recycler/purchases` |
-| Reports | `GET /reports`, `POST /reports` (`kind`: `pickups` or `sales`) |
+| Pickups | `GET /pickup-requests`, `POST /pickup-requests`, `GET /pickup-requests/available`, `GET /pickup-requests/assigned`, `GET /pickup-requests/:id`, and actions `:id/cancel`, `:id/accept`, `:id/decline`, `:id/schedule`, `:id/start`, `:id/collection` |
+| Collector | `GET/POST /collector/deliveries`, `GET /collector/payouts`, `POST /collector/payouts/:id/confirm`, `POST /collector/payouts/:id/dispute` |
+| Municipal | `GET /municipal/overview`, `GET/PUT /municipal/rates`, `GET /municipal/deliveries`, `POST /municipal/deliveries/:id/verify`, `POST /municipal/deliveries/:id/payout`, `GET /municipal/stock`, `GET /municipal/category-photos`, `GET/POST /municipal/listings`, `PATCH /municipal/listings/:id`, `POST /municipal/listings/:id/withdraw`, `GET /municipal/purchases`, `POST /municipal/purchases/:id/verify` |
+| Recycler | `GET /recycler/listings`, `POST /recycler/listings/:id/purchase`, `GET /recycler/purchases`, `GET/POST /recycler/products`, `POST /recycler/products/:id/withdraw`, `GET /recycler/orders`, `POST /recycler/orders/:id/verify` |
+| Shop & Credits | `GET /shop/credits`, `GET /shop/products`, `POST /shop/products/:id/order`, `GET /shop/orders` |
+| Reports | `GET /reports`, `POST /reports` (`kind`: `pickups`, `sales`, or `payouts`) |
 | Uploads | `POST /uploads` (officer photos), `GET /uploads/media?p=...` (session-checked file read) |
 | Inbox | `GET /inbox/notifications`, `POST /inbox/notifications/read-all`, `POST /inbox/notifications/:id/read`, `GET /inbox/activity` |
 | Admin | `GET /admin/stats`, `GET /admin/users`, `PATCH /admin/users/:id`, `GET /admin/pickup-requests`, `GET/POST /admin/waste-categories`, `PATCH /admin/waste-categories/:id` |
@@ -196,11 +197,17 @@ All routes are under `/api/v1`.
 | `waste_categories` | Waste types households choose from (7 in seed data) |
 | `users` | Accounts, role, district, active flag |
 | `sessions` | Hashed session tokens with expiry |
-| `pickup_requests` | Household requests, collector, status, weights, dates |
+| `pickup_requests` | Household requests, collector, status, doorstep/verified weights, photo, dates |
 | `pickup_request_status_logs` | Status timeline per request |
 | `pickup_request_rejections` | Collector declines (request stays open) |
+| `collector_rates` | Per-district collector buy rates and household eco-credit rates |
+| `delivery_batches` | Collector delivery batches weighed by municipal officers at intake |
+| `collector_payouts` | Municipal bKash/Nagad payouts to collectors for verified batches |
 | `marketplace_listings` | Verified material offered for sale, with optional photo |
-| `marketplace_transactions` | Recycler purchases |
+| `marketplace_transactions` | Recycler purchases (with optional credit offset) |
+| `recycled_products` | Recycled goods listed by recyclers per unit |
+| `product_orders` | Household orders for recycled goods |
+| `credit_ledger` | Eco-credit earn, spend, refund, and recycler reimbursement entries |
 | `notifications` | Per-user notifications |
 | `activity_logs` | Logged actions |
 | `reports` | Generated CSV reports and their Blob location |

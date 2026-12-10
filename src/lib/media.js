@@ -15,7 +15,10 @@ function mediaUrl(pathname) {
  */
 function canReadBlob(pathname, user) {
   if (!pathname || pathname.includes('..') || pathname.startsWith('/')) return false;
-  if (pathname.startsWith('listings/')) return true;
+  if (pathname.startsWith('listings/') || pathname.startsWith('products/')) return true;
+  if (pathname.startsWith('pickups/')) {
+    return user.role !== 'household' || pathname.startsWith(`pickups/${user.id}/`);
+  }
   if (pathname.startsWith('reports/')) {
     return user.role === 'admin' || pathname.startsWith(`reports/${user.id}/`);
   }

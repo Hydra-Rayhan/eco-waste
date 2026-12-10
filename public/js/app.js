@@ -26,17 +26,23 @@
     household: [
       { href: '/household/', label: 'My requests' },
       { href: '/household/new.html', label: 'Submit waste' },
+      { href: '/household/shop.html', label: 'Eco shop' },
       { href: '/household/feedback.html', label: 'Give feedback' }
     ],
-    collector: [{ href: '/collector/', label: 'Pickup requests' }],
+    collector: [
+      { href: '/collector/', label: 'Pickup requests' },
+      { href: '/collector/earnings.html', label: 'Deliveries & earnings' }
+    ],
     municipal_officer: [
       { href: '/municipal/', label: 'Overview & sales' },
+      { href: '/municipal/deliveries.html', label: 'Deliveries & payouts' },
       { href: '/municipal/#payment-verifications', label: 'Payment verifications' },
       { href: '/municipal/feedback.html', label: 'Collector feedback' }
     ],
     recycler: [
       { href: '/recycler/', label: 'Marketplace' },
-      { href: '/recycler/purchases.html', label: 'My purchases' }
+      { href: '/recycler/purchases.html', label: 'My purchases' },
+      { href: '/recycler/products.html', label: 'My products & orders' }
     ],
     admin: [
       { href: '/admin/', label: 'Overview' },

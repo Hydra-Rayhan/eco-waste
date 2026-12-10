@@ -1,0 +1,185 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Deliveries &amp; earnings · EcoWaste</title>
+  <link rel="stylesheet" href="/css/styles.css">
+</head>
+<body>
+  <header class="site-header" id="header"></header>
+
+  <main class="container section">
+    <h1 class="page-heading">Deliveries &amp; earnings</h1>
+    <div id="alert"></div>
+    <div id="summary" class="stats"></div>
+
+    <section class="section">
+      <h2 class="section-heading">Ready to deliver (unbatched pickups)</h2>
+      <p class="hint">Group collected pickups of the same waste category into a delivery batch for the municipal center.</p>
+      <div id="unbatched"></div>
+    </section>
+
+    <section class="section">
+      <h2 class="section-heading">Delivery batches</h2>
+      <div id="batches"></div>
+    </section>
+
+    <section class="section">
+      <h2 class="section-heading">Payouts</h2>
+      <p class="hint">Confirm receipt once you receive the bKash or Nagad transfer from the municipal officer.</p>
+      <div id="payouts"></div>
+    </section>
+  </main>
+
+  <script src="/js/app.js"></script>
+  <script>
+    (async function () {
+      var EW = window.EcoWaste;
+      var user = await EW.requireUser(['collector']);
+      EW.renderHeader(document.getElementById('header'), user);
+
+      var alertBox = document.getElementById('alert');
+      var summaryEl = document.getElementById('summary');
+      var unbatchedEl = document.getElementById('unbatched');
+      var batchesEl = document.getElementById('batches');
+      var payoutsEl = document.getElementById('payouts');
+
+      function money(v) {
+        return 'BDT ' + Number(v || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+      }
+
+      async function loadAll() {
+        var [delRes, payRes] = await Promise.all([
+          EW.api('/collector/deliveries'),
+          EW.api('/collector/payouts')
+        ]);
+        if (!delRes.ok) { EW.showAlert(alertBox, 'error', delRes.message); return; }
+        if (!payRes.ok) { EW.showAlert(alertBox, 'error', payRes.message); return; }
+
+        var sum = payRes.data.summary;
+        summaryEl.innerHTML = [
+          ['Confirmed earnings', money(sum.total_confirmed)],
+          ['Pending payouts', money(sum.total_pending)],
+          ['Disputed payouts', sum.disputed_count],
+          ['Unbatched pickups', delRes.data.unbatched_pickups.length]
+        ].map(function (item) {
+          return '<div class="card"><p class="hint">' + item[0] + '</p><p class="stat">' + EW.escapeHtml(item[1]) + '</p></div>';
+        }).join('');
+
+        renderUnbatched(delRes.data.unbatched_pickups);
+        renderBatches(delRes.data.batches);
+        renderPayouts(payRes.data.data);
+      }
+
+      function renderUnbatched(pickups) {
+        if (!pickups.length) {
+          unbatchedEl.innerHTML = '<div class="empty"><p>No collected pickups waiting to be batched.</p></div>';
+          return;
+        }
+        var groups = {};
+        pickups.forEach(function (p) {
+          var key = p.waste_category.id;
+          if (!groups[key]) groups[key] = { name: p.waste_category.name, items: [] };
+          groups[key].items.push(p);
+        });
+        unbatchedEl.innerHTML = Object.keys(groups).map(function (catId) {
+          var g = groups[catId];
+          var totalKg = g.items.reduce(function (s, p) { return s + p.actual_quantity_kg; }, 0);
+          return '<div class="card" style="margin-bottom:1rem;">' +
+            '<div class="item-card-head"><h3>' + EW.escapeHtml(g.name) + ' (' + totalKg.toFixed(2) + ' kg)</h3>' +
+            '<button type="button" class="btn btn-primary btn-sm" data-submit-batch="' + catId + '">Submit delivery batch</button></div>' +
+            '<div class="stack">' + g.items.map(function (p) {
+              return '<label style="display:flex;align-items:center;gap:0.5rem;">' +
+                '<input type="checkbox" data-batch-cat="' + catId + '" value="' + p.id + '" checked> ' +
+                '<span>Pickup #' + p.id + ' · ' + EW.escapeHtml(p.household_name) + ' · <strong>' + p.actual_quantity_kg.toFixed(2) + ' kg</strong> (' + EW.escapeHtml(p.pickup_address) + ')</span>' +
+              '</label>';
+            }).join('') + '</div></div>';
+        }).join('');
+      }
+
+      function renderBatches(batches) {
+        if (!batches.length) {
+          batchesEl.innerHTML = '<div class="empty"><p>No delivery batches submitted yet.</p></div>';
+          return;
+        }
+        batchesEl.innerHTML = '<div class="item-card-grid">' + batches.map(function (b) {
+          var flagHtml = b.is_flagged ? '<span class="badge badge-rejected">Flagged (&gt;10% shortfall)</span>' : '';
+          return '<article class="item-card">' +
+            '<div class="item-card-head"><h3 class="item-card-title">Batch #' + b.id + ' · ' + EW.escapeHtml(b.waste_category.name) + '</h3>' +
+              '<span class="badge">' + EW.escapeHtml(b.status) + '</span> ' + flagHtml + '</div>' +
+            '<div class="item-card-meta">' +
+              '<div class="item-card-field"><span class="item-card-label">Claimed kg</span><span>' + b.claimed_kg.toFixed(2) + ' kg</span></div>' +
+              '<div class="item-card-field"><span class="item-card-label">Intake kg</span><span>' + (b.intake_kg != null ? b.intake_kg.toFixed(2) + ' kg' : 'Pending') + '</span></div>' +
+              (b.flag_note ? '<div class="item-card-field"><span class="item-card-label">Note</span><span>' + EW.escapeHtml(b.flag_note) + '</span></div>' : '') +
+              (b.payout ? '<div class="item-card-field"><span class="item-card-label">Payout</span><span>' + money(b.payout.amount) + ' (' + EW.escapeHtml(b.payout.status) + ')</span></div>' : '') +
+            '</div></article>';
+        }).join('') + '</div>';
+      }
+
+      function renderPayouts(payouts) {
+        if (!payouts.length) {
+          payoutsEl.innerHTML = '<div class="empty"><p>No payouts recorded yet.</p></div>';
+          return;
+        }
+        payoutsEl.innerHTML = '<div class="item-card-grid">' + payouts.map(function (p) {
+          var methodLabel = p.payment_method === 'nagad' ? 'Nagad' : 'bKash';
+          var statusClass = p.status === 'confirmed' ? 'badge-confirmed' : (p.status === 'disputed' ? 'badge-rejected' : 'badge-pending');
+          var actions = p.status === 'pending'
+            ? '<div class="inline-form">' +
+                '<button type="button" class="btn btn-primary btn-sm" data-confirm-payout="' + p.id + '">Confirm receipt</button>' +
+                '<button type="button" class="btn btn-danger btn-sm" data-dispute-payout="' + p.id + '">Dispute</button>' +
+              '</div>'
+            : (p.dispute_note ? '<span class="hint small">Dispute: ' + EW.escapeHtml(p.dispute_note) + '</span>' : '');
+          return '<article class="item-card">' +
+            '<div class="item-card-head"><h3 class="item-card-title">Batch #' + p.delivery_batch_id + ' · ' + EW.escapeHtml(p.category_name) + '</h3>' +
+              '<span class="status-badge ' + statusClass + '">' + EW.escapeHtml(p.status) + '</span></div>' +
+            '<div class="item-card-meta">' +
+              '<div class="item-card-field"><span class="item-card-label">Weight × Rate</span><span>' + p.quantity_kg.toFixed(2) + ' kg × ' + money(p.rate_per_kg) + '</span></div>' +
+              '<div class="item-card-field"><span class="item-card-label">Amount</span><span><strong>' + money(p.amount) + '</strong></span></div>' +
+              '<div class="item-card-field"><span class="item-card-label">Method</span><span>' + methodLabel + ' · <code>' + EW.escapeHtml(p.transaction_id) + '</code></span></div>' +
+            '</div>' +
+            '<div class="item-card-actions">' + actions + '</div></article>';
+        }).join('') + '</div>';
+      }
+
+      unbatchedEl.addEventListener('click', async function (e) {
+        var btn = e.target.closest('[data-submit-batch]');
+        if (!btn) return;
+        var catId = btn.dataset.submitBatch;
+        var ids = Array.from(unbatchedEl.querySelectorAll('input[data-batch-cat="' + catId + '"]:checked')).map(function (el) { return Number(el.value); });
+        if (!ids.length) return EW.showAlert(alertBox, 'error', 'Select at least one pickup.');
+        btn.disabled = true;
+        var res = await EW.api('/collector/deliveries', { method: 'POST', body: { pickup_ids: ids } });
+        btn.disabled = false;
+        EW.showAlert(alertBox, res.ok ? 'success' : 'error', res.ok ? 'Delivery batch submitted for municipal verification.' : res.message);
+        if (res.ok) await loadAll();
+      });
+
+      payoutsEl.addEventListener('click', async function (e) {
+        var confirmBtn = e.target.closest('[data-confirm-payout]');
+        if (confirmBtn) {
+          confirmBtn.disabled = true;
+          var res = await EW.api('/collector/payouts/' + confirmBtn.dataset.confirmPayout + '/confirm', { method: 'POST' });
+          confirmBtn.disabled = false;
+          EW.showAlert(alertBox, res.ok ? 'success' : 'error', res.ok ? 'Payout receipt confirmed.' : res.message);
+          if (res.ok) await loadAll();
+          return;
+        }
+        var disputeBtn = e.target.closest('[data-dispute-payout]');
+        if (disputeBtn) {
+          var reason = window.prompt('Describe the payout issue (e.g. wrong amount or Transaction ID not received):');
+          if (!reason) return;
+          disputeBtn.disabled = true;
+          var dRes = await EW.api('/collector/payouts/' + disputeBtn.dataset.disputePayout + '/dispute', { method: 'POST', body: { note: reason } });
+          disputeBtn.disabled = false;
+          EW.showAlert(alertBox, dRes.ok ? 'success' : 'error', dRes.ok ? 'Dispute sent to municipal officer.' : dRes.message);
+          if (dRes.ok) await loadAll();
+        }
+      });
+
+      await loadAll();
+    })();
+  </script>
+</body>
+</html>
